@@ -14,7 +14,7 @@ type createUserRequest struct {
 	Email       string `json:"email" binding:"required,email,max=255"`
 	Password    string `json:"password" binding:"required"`
 	Role        string `json:"role" binding:"required"`
-	Division    string `json:"division" binding:"required"`
+	Division    string `json:"division"`
 	UnitUsahaID *int32 `json:"unit_usaha_id"`
 }
 
@@ -75,7 +75,7 @@ func toAccountInput(
 		Email:       req.Email,
 		Password:    req.Password,
 		Role:        req.Role,
-		Division:    req.Division,
+		Division:    strings.TrimSpace(req.Division),
 		UnitUsahaID: req.UnitUsahaID,
 		IP:          ip,
 	}

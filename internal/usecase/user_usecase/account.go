@@ -53,6 +53,9 @@ func (u *Usecase) resolveRole(ctx context.Context, code string) (int32, string, 
 }
 
 func (u *Usecase) resolveDivision(ctx context.Context, code string) (int32, string, error) {
+	if code == "" {
+		return 0, "", nil
+	}
 	id, err := u.store.GetGlobalDivisionIDByCode(ctx, code)
 	if errors.Is(err, sql.ErrNoRows) {
 		return 0, "Divisi tidak terdaftar", nil
@@ -88,7 +91,7 @@ func toAccountParams(
 			Int32: roleID, Valid: true,
 		},
 		DivisionID: sql.NullInt32{
-			Int32: divisionID, Valid: true,
+			Int32: divisionID, Valid: divisionID > 0,
 		},
 		UnitUsahaID: utils.NullInt32(in.UnitUsahaID),
 		CreatedBy: sql.NullInt32{
@@ -100,8 +103,9 @@ func toAccountParams(
 
 func toAccount(row sqlc.CreateAccountRow, role, division string) Account {
 	return Account{
-		ID: row.ID, Name: row.Name, Email: row.Email, Role: &role, Division: &division,
+		ID: row.ID, Name: row.Name, Email: row.Email, Role: &role,
+		Division:  utils.StringPtr(utils.NullText(division)),
 		PartnerID: utils.Int32Ptr(row.PartnerID), UnitUsahaID: utils.Int32Ptr(row.UnitUsahaID),
-		IsActive: row.IsActive, CreatedAt: row.CreatedAt,
+		IsActive:  row.IsActive, CreatedAt: row.CreatedAt,
 	}
 }
