@@ -14,7 +14,7 @@ import (
 const countPermissions = `-- name: CountPermissions :one
 SELECT COUNT(*)
 FROM permissions
-WHERE status = 'approved'
+WHERE status = 'approved' AND code NOT LIKE 'iam.permission.%'
 `
 
 func (q *Queries) CountPermissions(ctx context.Context) (int64, error) {
@@ -38,6 +38,24 @@ WHERE status = 'approved'
 
 func (q *Queries) CountPermissionsByCodes(ctx context.Context, permissionCodes string) (int64, error) {
 	row := q.db.QueryRowContext(ctx, countPermissionsByCodes, permissionCodes)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const countRegisteredPermissionsByCodes = `-- name: CountRegisteredPermissionsByCodes :one
+SELECT COUNT(*)
+FROM permissions
+WHERE code = ANY(
+    string_to_array(
+        NULLIF($1::text, ''),
+        ','
+    )
+)
+`
+
+func (q *Queries) CountRegisteredPermissionsByCodes(ctx context.Context, permissionCodes string) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countRegisteredPermissionsByCodes, permissionCodes)
 	var count int64
 	err := row.Scan(&count)
 	return count, err
@@ -211,7 +229,7 @@ func (q *Queries) GetRolePermissionCodes(ctx context.Context, roleID int32) ([]s
 const listPermissions = `-- name: ListPermissions :many
 SELECT code, module_code AS module, name, description
 FROM permissions
-WHERE status = 'approved'
+WHERE status = 'approved' AND code NOT LIKE 'iam.permission.%'
 ORDER BY module_code, code
 LIMIT $2::int
 OFFSET $1::int

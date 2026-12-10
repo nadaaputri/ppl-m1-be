@@ -17,6 +17,9 @@ type Claims struct {
 	PartnerID    *int32   `json:"partner_id"`
 	UnitUsahaID  *int32   `json:"unit_usaha_id"`
 	IsSuperAdmin bool     `json:"is_super_admin"`
+	// Module adalah kode modul bila akun admin modul. Diisi ulang dari database pada
+	// setiap permintaan, jadi tidak ikut ditandatangani di token.
+	Module *string `json:"module,omitempty"`
 	jwt.RegisteredClaims
 }
 

@@ -94,6 +94,7 @@ FROM (
     FROM users u
     JOIN role_permissions rp ON rp.role_id = u.role_id
     WHERE u.id = $1::int
+      AND rp.permission_code NOT LIKE 'iam.permission.%'
 
     UNION
 
@@ -101,6 +102,22 @@ FROM (
     FROM users u
     JOIN division_permissions dp ON dp.division_id = u.division_id
     WHERE u.id = $1::int
+      AND dp.permission_code NOT LIKE 'iam.permission.%'
+
+    UNION
+
+    -- Hak registry melekat pada akun, bukan pada peran.
+    SELECT 'iam.permission.submit'::varchar(100)
+    FROM users u
+    WHERE u.id = $1::int
+      AND (u.is_super_admin
+           OR EXISTS (SELECT 1 FROM permission_modules m WHERE m.admin_user_id = u.id))
+
+    UNION
+
+    SELECT 'iam.permission.manage'::varchar(100)
+    FROM users u
+    WHERE u.id = $1::int AND u.is_super_admin
 ) AS effective_permissions
 JOIN permissions p
     ON p.code = effective_permissions.permission_code
@@ -144,10 +161,12 @@ SELECT
     COALESCE(r.is_active, TRUE)::bool AS role_active,
     u.division_id,
     d.code AS division_code,
-    COALESCE(d.is_active, TRUE)::bool AS division_active
+    COALESCE(d.is_active, TRUE)::bool AS division_active,
+    pm.code AS module_code
 FROM users u
 LEFT JOIN roles r ON r.id = u.role_id
 LEFT JOIN divisions d ON d.id = u.division_id
+LEFT JOIN permission_modules pm ON pm.admin_user_id = u.id
 WHERE u.id = $1::int
 `
 
@@ -164,6 +183,7 @@ type GetUserSessionRow struct {
 	DivisionID     sql.NullInt32
 	DivisionCode   sql.NullString
 	DivisionActive bool
+	ModuleCode     sql.NullString
 }
 
 func (q *Queries) GetUserSession(ctx context.Context, id int32) (GetUserSessionRow, error) {
@@ -182,6 +202,7 @@ func (q *Queries) GetUserSession(ctx context.Context, id int32) (GetUserSessionR
 		&i.DivisionID,
 		&i.DivisionCode,
 		&i.DivisionActive,
+		&i.ModuleCode,
 	)
 	return i, err
 }

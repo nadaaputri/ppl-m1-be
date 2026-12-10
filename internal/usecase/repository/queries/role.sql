@@ -75,12 +75,12 @@ CROSS JOIN (SELECT COUNT(*) FROM logged) AS audit_saved;
 -- name: CountPermissions :one
 SELECT COUNT(*)
 FROM permissions
-WHERE status = 'approved';
+WHERE status = 'approved' AND code NOT LIKE 'iam.permission.%';
 
 -- name: ListPermissions :many
 SELECT code, module_code AS module, name, description
 FROM permissions
-WHERE status = 'approved'
+WHERE status = 'approved' AND code NOT LIKE 'iam.permission.%'
 ORDER BY module_code, code
 LIMIT sqlc.arg(page_limit)::int
 OFFSET sqlc.arg(page_offset)::int;
@@ -90,6 +90,16 @@ SELECT COUNT(*)
 FROM permissions
 WHERE status = 'approved'
   AND code = ANY(
+    string_to_array(
+        NULLIF(sqlc.arg(permission_codes)::text, ''),
+        ','
+    )
+);
+
+-- name: CountRegisteredPermissionsByCodes :one
+SELECT COUNT(*)
+FROM permissions
+WHERE code = ANY(
     string_to_array(
         NULLIF(sqlc.arg(permission_codes)::text, ''),
         ','

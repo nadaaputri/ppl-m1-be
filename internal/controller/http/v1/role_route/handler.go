@@ -81,7 +81,9 @@ func (h *Handler) writeError(c *gin.Context, err error) {
 		httpserver.Fail(c, http.StatusNotFound, httpserver.CodeNotFound, "Peran tidak ditemukan")
 	case errors.Is(err, role_usecase.ErrPermissionNotFound),
 		errors.Is(err, role_usecase.ErrDuplicatePermission),
-		errors.Is(err, role_usecase.ErrInvalidPermissionCode):
+		errors.Is(err, role_usecase.ErrInvalidPermissionCode),
+		errors.Is(err, role_usecase.ErrAccountPermission),
+		errors.Is(err, role_usecase.ErrPermissionNotApproved):
 		h.writePermissionError(c, err)
 	default:
 		slog.Error("operasi peran gagal", "error", err)
@@ -96,6 +98,12 @@ func (h *Handler) writePermissionError(c *gin.Context, err error) {
 	}
 	if errors.Is(err, role_usecase.ErrInvalidPermissionCode) {
 		message = "Format kode permission tidak valid"
+	}
+	if errors.Is(err, role_usecase.ErrPermissionNotApproved) {
+		message = "Permission belum disetujui"
+	}
+	if errors.Is(err, role_usecase.ErrAccountPermission) {
+		message = "Izin iam.permission.* hanya untuk super admin dan admin modul, tidak bisa dipasang ke peran"
 	}
 	httpserver.FailFields(c, httpserver.MsgValidation,
 		map[string]string{"permission_codes": message})

@@ -71,9 +71,21 @@ func (u *Usecase) validatePermissionCodes(ctx context.Context, codes []string) e
 		return err
 	}
 	if int(count) != len(codes) {
-		return ErrPermissionNotFound
+		return u.unassignableReason(ctx, codes)
 	}
 	return nil
+}
+
+// Membedakan kode yang tidak ada dari kode yang ada tetapi belum/tidak disetujui.
+func (u *Usecase) unassignableReason(ctx context.Context, codes []string) error {
+	count, err := u.store.CountRegisteredPermissionsByCodes(ctx, strings.Join(codes, ","))
+	if err != nil {
+		return err
+	}
+	if int(count) == len(codes) {
+		return ErrPermissionNotApproved
+	}
+	return ErrPermissionNotFound
 }
 
 func checkPermissionCodes(codes []string) error {
@@ -81,6 +93,9 @@ func checkPermissionCodes(codes []string) error {
 	for _, code := range codes {
 		if code == "" || strings.TrimSpace(code) != code || strings.Contains(code, ",") {
 			return ErrInvalidPermissionCode
+		}
+		if strings.HasPrefix(code, accountPermissionPrefix) {
+			return ErrAccountPermission
 		}
 		if seen[code] {
 			return ErrDuplicatePermission

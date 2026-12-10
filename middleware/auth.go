@@ -96,6 +96,7 @@ func applySessionClaims(c *utils.Claims, s sqlc.GetUserSessionRow, permissions [
 	c.PartnerID = utils.Int32Ptr(s.PartnerID)
 	c.UnitUsahaID = utils.Int32Ptr(s.UnitUsahaID)
 	c.IsSuperAdmin = s.IsSuperAdmin
+	c.Module = utils.StringPtr(s.ModuleCode)
 	c.Permissions = permissions
 }
 

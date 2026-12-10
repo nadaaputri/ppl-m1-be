@@ -26,6 +26,8 @@ const (
 	CodeUserReferenceInactive = "USER_REFERENCE_INACTIVE"
 	CodeOldPasswordInvalid    = "OLD_PASSWORD_INVALID"
 	CodeDatabaseUnavailable   = "DATABASE_UNAVAILABLE"
+	CodePermissionConflict    = "PERMISSION_CONFLICT"
+	CodePermissionInUse       = "PERMISSION_IN_USE"
 )
 
 func Success(c *gin.Context, status int, data any) {
@@ -44,7 +46,11 @@ func FailFields(c *gin.Context, message string, fields map[string]string) {
 }
 
 func FailFieldsCode(c *gin.Context, code, message string, fields map[string]string) {
-	c.JSON(http.StatusUnprocessableEntity, gin.H{
+	FailFieldsStatus(c, http.StatusUnprocessableEntity, code, message, fields)
+}
+
+func FailFieldsStatus(c *gin.Context, status int, code, message string, fields map[string]string) {
+	c.JSON(status, gin.H{
 		"success": false,
 		"error": gin.H{
 			"code":    code,

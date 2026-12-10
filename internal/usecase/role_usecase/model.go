@@ -16,7 +16,12 @@ var (
 	ErrPermissionNotFound    = errors.New("permission tidak terdaftar")
 	ErrDuplicatePermission   = errors.New("permission duplikat")
 	ErrInvalidPermissionCode = errors.New("kode permission tidak valid")
+	ErrAccountPermission     = errors.New("permission melekat pada akun")
+	ErrPermissionNotApproved = errors.New("permission belum disetujui")
 )
+
+// Izin iam.permission.* melekat pada super admin dan admin modul, bukan pada peran.
+const accountPermissionPrefix = "iam.permission."
 
 var reservedCodes = []string{"administrator", "partner", "manajer", "customer"}
 
@@ -27,6 +32,7 @@ type roleStore interface {
 	CountPermissions(context.Context) (int64, error)
 	ListPermissions(context.Context, sqlc.ListPermissionsParams) ([]sqlc.ListPermissionsRow, error)
 	CountPermissionsByCodes(context.Context, string) (int64, error)
+	CountRegisteredPermissionsByCodes(context.Context, string) (int64, error)
 	GetGlobalRoleByID(context.Context, int32) (sqlc.Role, error)
 	GetRolePermissionCodes(context.Context, int32) ([]string, error)
 	SetRolePermissions(context.Context, sqlc.SetRolePermissionsParams) error

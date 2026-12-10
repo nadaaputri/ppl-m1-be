@@ -69,4 +69,5 @@ func mountModuleRoutes(router *gin.Engine, db *sql.DB, cfg config.Config) {
 	mountRole(api, store, tokens)
 	mountUser(api, store, tokens, audit)
 	mountAudit(api, audit, tokens, store)
+	mountRegistry(api, store, tokens)
 }

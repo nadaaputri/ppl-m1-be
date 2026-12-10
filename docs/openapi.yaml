@@ -20,6 +20,8 @@ servers:
     description: Local development
 
 tags:
+  - name: Permission Registry
+    description: Katalog Hak Akses lintas modul
   - name: Health
     description: Pemeriksaan ketersediaan aplikasi dan database
   - name: API Documentation
@@ -243,7 +245,8 @@ paths:
                   partner_id: null
                   unit_usaha_id: null
                   is_super_admin: true
-                  permissions: []
+                  module: null
+                  permissions: [iam.permission.manage, iam.permission.submit]
         '401':
           $ref: '#/components/responses/Unauthenticated'
 
@@ -983,6 +986,265 @@ paths:
         '500':
           $ref: '#/components/responses/InternalError'
 
+  /permission-registry/reference:
+    get:
+      tags: [Permission Registry]
+      summary: Data acuan registry hak akses
+      description: Modul, domain, aksi (25 standar dan kustom), dan index slug. Untuk super admin dan admin modul.
+      operationId: getRegistryReference
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: data berisi modules, domains, actions, permissions
+        '401':
+          description: Token tidak ada, tidak valid, atau sudah dicabut
+        '403':
+          description: Akun tidak berhak (bukan super admin / admin modul yang sesuai)
+
+  /permission-registry/modules:
+    post:
+      tags: [Permission Registry]
+      summary: Menambah modul pengaju
+      description: Khusus super admin. Admin modul tidak boleh super admin dan hanya boleh mengurus satu modul.
+      operationId: createRegistryModule
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code, name]
+              properties:
+                code: { type: string, maxLength: 30 }
+                name: { type: string, maxLength: 100 }
+                admin_user_id: { type: integer, nullable: true }
+      responses:
+        '201':
+          description: Modul dibuat
+        '401':
+          description: Token tidak ada, tidak valid, atau sudah dicabut
+        '403':
+          description: Akun tidak berhak (bukan super admin / admin modul yang sesuai)
+        '422':
+          description: Isian tidak sesuai kontrak hak akses; detail per field di error.fields
+
+  /permission-registry/modules/{code}:
+    patch:
+      tags: [Permission Registry]
+      summary: Mengubah nama atau admin modul
+      description: Khusus super admin. admin_user_id null (atau tidak dikirim) berarti mencabut admin.
+      operationId: updateRegistryModule
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: code
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string, maxLength: 100 }
+                admin_user_id: { type: integer, nullable: true }
+      responses:
+        '200':
+          description: Modul diperbarui
+        '401':
+          description: Token tidak ada, tidak valid, atau sudah dicabut
+        '403':
+          description: Akun tidak berhak (bukan super admin / admin modul yang sesuai)
+        '404':
+          description: Modul tidak ditemukan
+        '422':
+          description: Isian tidak sesuai kontrak hak akses; detail per field di error.fields
+
+  /permission-registry/domains:
+    post:
+      tags: [Permission Registry]
+      summary: Mendaftarkan domain bisnis
+      description: Super admin untuk modul apa pun, admin modul hanya untuk modulnya sendiri. Domain langsung aktif.
+      operationId: createRegistryDomain
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [module, code, name]
+              properties:
+                module: { type: string }
+                code: { type: string, maxLength: 30 }
+                name: { type: string, maxLength: 100 }
+                description: { type: string, maxLength: 255, nullable: true }
+      responses:
+        '201':
+          description: Domain dibuat
+        '401':
+          description: Token tidak ada, tidak valid, atau sudah dicabut
+        '403':
+          description: Akun tidak berhak (bukan super admin / admin modul yang sesuai)
+        '422':
+          description: Isian tidak sesuai kontrak hak akses; detail per field di error.fields
+
+  /permission-registry/domains/{code}/status:
+    patch:
+      tags: [Permission Registry]
+      summary: Menangguhkan atau mengaktifkan domain
+      description: Khusus super admin. Hak akses yang sudah ada tidak berubah.
+      operationId: setRegistryDomainStatus
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: code
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status: { type: string, enum: [active, suspended] }
+      responses:
+        '200':
+          description: Status diperbarui
+        '401':
+          description: Token tidak ada, tidak valid, atau sudah dicabut
+        '403':
+          description: Akun tidak berhak (bukan super admin / admin modul yang sesuai)
+        '404':
+          description: Domain tidak ditemukan
+        '422':
+          description: Isian tidak sesuai kontrak hak akses; detail per field di error.fields
+
+  /permission-registry/permissions:
+    get:
+      tags: [Permission Registry]
+      summary: Daftar hak akses terdaftar (berhalaman)
+      description: Untuk super admin dan admin modul; urut berdasarkan slug.
+      operationId: listRegistryPermissions
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: page, in: query, schema: { type: integer, default: 1 } }
+        - { name: per_page, in: query, schema: { type: integer, default: 20, maximum: 100 } }
+        - { name: q, in: query, description: Cari di slug/nama/deskripsi, schema: { type: string } }
+        - { name: domain, in: query, schema: { type: string } }
+        - { name: module, in: query, schema: { type: string } }
+        - { name: status, in: query, schema: { type: string, enum: [approved, pending, rejected] } }
+      responses:
+        '200':
+          description: data berisi slug, name, description, domain, module, status, role_count, created_at, updated_at; disertai meta
+        '400':
+          description: Parameter tidak valid
+        '401':
+          description: Token tidak ada, tidak valid, atau sudah dicabut
+        '403':
+          description: Bukan super admin atau admin modul
+    post:
+      tags: [Permission Registry]
+      summary: Mendaftarkan satu atau banyak hak akses
+      description: |
+        Atomik: satu entri gagal berarti seluruh payload ditolak. Aksi standar atau kustom
+        yang disetujui menghasilkan status approved; aksi kustom baru/menunggu berstatus pending.
+        Admin modul hanya boleh mengirim atas nama modulnya. Maksimal 200 entri.
+      operationId: registerPermissions
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [version, module, permissions]
+              properties:
+                version: { type: string, example: '1.0' }
+                module: { type: string }
+                permissions:
+                  type: array
+                  items:
+                    type: object
+                    required: [slug, name, description, domain]
+                    properties:
+                      slug: { type: string, maxLength: 100, example: logistics.shipment.view }
+                      name: { type: string, maxLength: 100 }
+                      description: { type: string, maxLength: 255 }
+                      domain: { type: string }
+                      action_description: { type: string, maxLength: 255 }
+      responses:
+        '201':
+          description: data.registered berisi hak akses yang tersimpan
+        '401':
+          description: Token tidak ada, tidak valid, atau sudah dicabut
+        '403':
+          description: Mendaftarkan atas nama modul lain
+        '409':
+          description: PERMISSION_CONFLICT, ada slug yang sudah terdaftar
+        '422':
+          description: Detail per entri di error.fields dengan key permissions.{index}.slug
+
+  /permission-registry/permissions/{slug}:
+    parameters:
+      - { name: slug, in: path, required: true, schema: { type: string } }
+    patch:
+      tags: [Permission Registry]
+      summary: Mengubah nama dan deskripsi hak akses
+      description: Slug, domain, modul, dan status tidak bisa diubah.
+      operationId: updateRegistryPermission
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, description]
+              properties:
+                name: { type: string, maxLength: 100 }
+                description: { type: string, maxLength: 255 }
+      responses:
+        '200':
+          description: Hak akses diperbarui
+        '403':
+          description: Bukan milik modul Anda
+        '404':
+          description: Hak akses tidak ditemukan
+        '422':
+          description: name atau description tidak valid
+    delete:
+      tags: [Permission Registry]
+      summary: Menghapus hak akses
+      description: Ditolak bila masih dipakai peran/divisi, atau hak akses bawaan M1 (identity-access).
+      operationId: deleteRegistryPermission
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Terhapus
+        '403':
+          description: Bukan milik modul Anda
+        '404':
+          description: Hak akses tidak ditemukan
+        '409':
+          description: PERMISSION_IN_USE
+
 components:
   securitySchemes:
     BearerAuth:
@@ -1126,7 +1388,7 @@ components:
 
     UserProfile:
       type: object
-      required: [user_id, name, role, division, partner_id, unit_usaha_id, is_super_admin, permissions]
+      required: [user_id, name, role, division, partner_id, unit_usaha_id, is_super_admin, module, permissions]
       properties:
         user_id:
           type: integer
@@ -1148,6 +1410,10 @@ components:
           nullable: true
         is_super_admin:
           type: boolean
+        module:
+          type: string
+          nullable: true
+          description: Kode modul bila akun admin modul; null untuk akun lain.
         permissions:
           type: array
           items:
