@@ -74,7 +74,7 @@ LEFT JOIN divisions d ON d.id = u.division_id
 WHERE u.id = sqlc.arg(id)::int;
 
 -- name: GetUserPermissionCodes :many
-SELECT permission_code
+SELECT effective_permissions.permission_code
 FROM (
     SELECT rp.permission_code
     FROM users u
@@ -88,7 +88,10 @@ FROM (
     JOIN division_permissions dp ON dp.division_id = u.division_id
     WHERE u.id = sqlc.arg(user_id)::int
 ) AS effective_permissions
-ORDER BY permission_code;
+JOIN permissions p
+    ON p.code = effective_permissions.permission_code
+   AND p.status = 'approved'
+ORDER BY effective_permissions.permission_code;
 
 -- name: RevokeToken :exec
 WITH purged AS (

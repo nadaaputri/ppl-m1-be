@@ -194,7 +194,7 @@ func TestLoginTokenExpiresAfterEightHours(t *testing.T) {
 
 func TestLoginIncludesRolePermissions(t *testing.T) {
 	uc, store := newLoginTestUsecase(t, loginTestRow())
-	store.permissions = []string{"m1.user.view", "m1.user.create"}
+	store.permissions = []string{"iam.user.view", "iam.user.create"}
 	result, err := uc.Login(context.Background(), LoginInput{
 		Email: "user@example.com", Password: "Password123",
 	})

@@ -64,18 +64,95 @@ model User {
   auditLogs    AuditLog[]
   revokedTokens RevokedToken[]
 
+  adminModule     PermissionModule?  @relation("ModuleAdmin")
+  reviewedActions PermissionAction[] @relation("ActionReviewer")
+
   @@index([partnerId])
   @@map("users")
 }
 
-model Permission {
-  code        String @id @db.VarChar(100)
-  module      String @db.VarChar(20)
-  description String
+// Status domain (kontrak hak akses Bagian 4.3).
+enum DomainStatus {
+  active
+  suspended
+}
 
+// Status aksi kustom dan hak akses. Hanya `approved` yang boleh dipasang ke peran dan masuk JWT.
+enum ReviewStatus {
+  pending
+  approved
+  rejected
+}
+
+// Modul pengaju hak akses. Satu akun maksimal menjadi admin satu modul.
+model PermissionModule {
+  code        String   @id @db.VarChar(30)
+  name        String   @db.VarChar(100)
+  adminUserId Int?     @unique @map("admin_user_id")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  adminUser   User?              @relation("ModuleAdmin", fields: [adminUserId], references: [id], onDelete: SetNull)
+  domains     PermissionDomain[]
+  actions     PermissionAction[]
+  permissions Permission[]
+
+  @@map("permission_modules")
+}
+
+// Domain bisnis (segmen 1 slug). Satu domain hanya dimiliki satu modul.
+model PermissionDomain {
+  code        String       @id @db.VarChar(30)
+  name        String       @db.VarChar(100)
+  description String?
+  moduleCode  String       @map("module_code") @db.VarChar(30)
+  status      DomainStatus @default(active)
+  createdAt   DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime     @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  module      PermissionModule @relation(fields: [moduleCode], references: [code], onDelete: Restrict)
+  permissions Permission[]
+
+  @@index([moduleCode])
+  @@map("permission_domains")
+}
+
+// Aksi kustom saja. Aksi standar disimpan sebagai konstanta di kode backend.
+model PermissionAction {
+  code        String       @id @db.VarChar(30)
+  description String       @db.VarChar(255)
+  moduleCode  String       @map("module_code") @db.VarChar(30)
+  status      ReviewStatus @default(pending)
+  reviewedBy  Int?         @map("reviewed_by")
+  reviewedAt  DateTime?    @map("reviewed_at") @db.Timestamptz(3)
+  createdAt   DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  module   PermissionModule @relation(fields: [moduleCode], references: [code], onDelete: Restrict)
+  reviewer User?            @relation("ActionReviewer", fields: [reviewedBy], references: [id], onDelete: SetNull)
+
+  @@map("permission_actions")
+}
+
+// Hak akses. code = slug domain.entitas.aksi, tidak bisa diubah setelah terdaftar.
+model Permission {
+  code        String       @id @db.VarChar(100)
+  name        String       @db.VarChar(100)
+  description String
+  domainCode  String       @map("domain_code") @db.VarChar(30)
+  actionCode  String       @map("action_code") @db.VarChar(30)
+  moduleCode  String       @map("module_code") @db.VarChar(30)
+  status      ReviewStatus @default(pending)
+  createdAt   DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime     @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  domain              PermissionDomain     @relation(fields: [domainCode], references: [code], onDelete: Restrict)
+  module              PermissionModule     @relation(fields: [moduleCode], references: [code], onDelete: Restrict)
   rolePermissions     RolePermission[]
   divisionPermissions DivisionPermission[]
 
+  @@index([domainCode])
+  @@index([moduleCode])
+  @@index([actionCode])
   @@map("permissions")
 }
 
@@ -84,7 +161,7 @@ model RolePermission {
   permissionCode String @map("permission_code") @db.VarChar(100)
 
   role       Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
-  permission Permission @relation(fields: [permissionCode], references: [code], onDelete: Cascade)
+  permission Permission @relation(fields: [permissionCode], references: [code], onDelete: Restrict)
 
   @@id([roleId, permissionCode])
   @@map("role_permissions")
@@ -96,7 +173,7 @@ model DivisionPermission {
   createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 
   division   Division   @relation(fields: [divisionId], references: [id], onDelete: Cascade)
-  permission Permission @relation(fields: [permissionCode], references: [code], onDelete: Cascade)
+  permission Permission @relation(fields: [permissionCode], references: [code], onDelete: Restrict)
 
   @@id([divisionId, permissionCode])
   @@map("division_permissions")

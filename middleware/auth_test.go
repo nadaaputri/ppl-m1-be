@@ -109,10 +109,10 @@ func TestRequireSuperAdminAllowsSuperAdmin(t *testing.T) {
 
 func TestRequirePermissionAllowsAssigned(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	claims := &utils.Claims{Permissions: []string{"m1.user.view"}}
+	claims := &utils.Claims{Permissions: []string{"iam.user.view"}}
 	res := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodGet, "/division-b/private", nil)
-	authorizationTestRouter(claims, RequirePermission("m1.user.view")).ServeHTTP(res, req)
+	authorizationTestRouter(claims, RequirePermission("iam.user.view")).ServeHTTP(res, req)
 	if res.Code != http.StatusNoContent {
 		t.Fatalf("status seharusnya 204, didapat %d", res.Code)
 	}
@@ -120,10 +120,10 @@ func TestRequirePermissionAllowsAssigned(t *testing.T) {
 
 func TestRequirePermissionRejectsUnassigned(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	claims := &utils.Claims{Permissions: []string{"m1.user.view"}}
+	claims := &utils.Claims{Permissions: []string{"iam.user.view"}}
 	res := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodGet, "/division-b/private", nil)
-	authorizationTestRouter(claims, RequirePermission("m1.user.delete")).ServeHTTP(res, req)
+	authorizationTestRouter(claims, RequirePermission("iam.user.delete")).ServeHTTP(res, req)
 	if res.Code != http.StatusForbidden {
 		t.Fatalf("status seharusnya 403, didapat %d", res.Code)
 	}
@@ -134,7 +134,7 @@ func TestRequirePermissionAllowsSuperAdmin(t *testing.T) {
 	claims := &utils.Claims{IsSuperAdmin: true}
 	res := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodGet, "/division-b/private", nil)
-	authorizationTestRouter(claims, RequirePermission("m1.user.delete")).ServeHTTP(res, req)
+	authorizationTestRouter(claims, RequirePermission("iam.user.delete")).ServeHTTP(res, req)
 	if res.Code != http.StatusNoContent {
 		t.Fatalf("status seharusnya 204, didapat %d", res.Code)
 	}
@@ -144,7 +144,7 @@ func TestRequirePermissionRejectsMissingClaims(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	res := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodGet, "/division-b/private", nil)
-	authorizationTestRouter(nil, RequirePermission("m1.user.view")).ServeHTTP(res, req)
+	authorizationTestRouter(nil, RequirePermission("iam.user.view")).ServeHTTP(res, req)
 	if res.Code != http.StatusUnauthorized {
 		t.Fatalf("status seharusnya 401, didapat %d", res.Code)
 	}

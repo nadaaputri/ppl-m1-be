@@ -219,7 +219,9 @@ paths:
       description: |
         Mengembalikan klaim profil dari JWT yang telah divalidasi.
         Field division, partner_id, dan unit_usaha_id dapat bernilai null.
-        Respons profil ini tidak mengembalikan array permissions.
+        Field permissions berisi gabungan kode izin dari peran dan divisi pengguna,
+        dibaca ulang dari database pada setiap permintaan (bukan dari isi token),
+        tanpa duplikat, dan bernilai [] (bukan null) bila tidak ada izin.
         Token yang sudah dicabut melalui logout ditolak dengan 401.
       operationId: getCurrentUser
       security:
@@ -241,6 +243,7 @@ paths:
                   partner_id: null
                   unit_usaha_id: null
                   is_super_admin: true
+                  permissions: []
         '401':
           $ref: '#/components/responses/Unauthenticated'
 
@@ -667,8 +670,8 @@ paths:
               name: Supervisor Gudang
               description: Mengelola aktivitas gudang
               permission_codes:
-                - m1.users.read
-                - m1.audit.read
+                - iam.user.view
+                - iam.audit-log.view
       responses:
         '201':
           description: Role berhasil dibuat
@@ -740,8 +743,8 @@ paths:
                 data:
                   role_id: 4
                   permission_codes:
-                    - m1.users.read
-                    - m1.audit.read
+                    - iam.user.view
+                    - iam.audit-log.view
         '400':
           $ref: '#/components/responses/InvalidParameter'
         '401':
@@ -772,8 +775,8 @@ paths:
               assign:
                 value:
                   permission_codes:
-                    - m1.users.read
-                    - m1.audit.read
+                    - iam.user.view
+                    - iam.audit-log.view
               clear:
                 value:
                   permission_codes: []
@@ -930,7 +933,7 @@ paths:
       description: |
         Endpoint ditujukan untuk pengguna dengan role partner dan partner_id pada JWT.
         Data dibatasi ke partner_id milik token. Pengguna tanpa partner_id ditolak.
-        Route memeriksa role partner dan permission m1.audit.read.
+        Route memeriksa role partner dan permission iam.audit-log.view.
       operationId: listPartnerAuditLogs
       security:
         - BearerAuth: []
@@ -1123,7 +1126,7 @@ components:
 
     UserProfile:
       type: object
-      required: [user_id, name, role, division, partner_id, unit_usaha_id, is_super_admin]
+      required: [user_id, name, role, division, partner_id, unit_usaha_id, is_super_admin, permissions]
       properties:
         user_id:
           type: integer
@@ -1145,6 +1148,11 @@ components:
           nullable: true
         is_super_admin:
           type: boolean
+        permissions:
+          type: array
+          items:
+            type: string
+          description: Kode izin pengguna. Bernilai [] bila tidak ada izin.
 
     ChangePasswordRequest:
       type: object
@@ -1415,11 +1423,13 @@ components:
 
     PermissionResponse:
       type: object
-      required: [code, module, description]
+      required: [code, module, name, description]
       properties:
         code:
           type: string
         module:
+          type: string
+        name:
           type: string
         description:
           type: string

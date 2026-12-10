@@ -19,7 +19,7 @@ func Mount(
 
 	rg.GET("/audit-logs", auth,
 		middleware.RequireRole(middleware.RolePartner),
-		middleware.RequirePermission("m1.audit.read"),
+		middleware.RequirePermission("iam.audit-log.view"),
 		handler.ListPartner,
 	)
 

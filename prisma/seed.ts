@@ -14,65 +14,35 @@ const ROLES = [
   { code: "customer", name: "Customer" },
 ];
 
-// Katalog izin sistem. Format code: modul.sumber.aksi (huruf kecil).
-// Kolom module diambil dari segmen pertama code.
-// Izin M2 sampai M5 ditambahkan di sini setelah daftarnya diterima dari tiap kelompok.
+// Hak akses milik M1 sendiri (modul identity-access, domain iam), format domain.entitas.aksi.
+// Hak akses modul lain TIDAK ditulis di sini: tiap modul mendaftarkannya lewat Katalog Hak Akses.
+const M1_MODULE = { code: "identity-access", name: "Identity & Access (M1)" };
+const M1_DOMAIN = {
+  code: "iam",
+  name: "Identity & Access Management",
+  description: "Identitas, autentikasi, akun, peran, hak akses, audit log",
+};
+
 const PERMISSIONS = [
-  { code: "m1.users.read", description: "Melihat daftar dan detail akun pengguna" },
-  { code: "m1.users.manage", description: "Menambah, mengubah, dan menonaktifkan akun pengguna" },
-  { code: "m1.roles.manage", description: "Mengelola peran dan izin peran" },
-  { code: "m1.divisions.manage", description: "Mengelola divisi dan izin divisi" },
-  { code: "m1.audit.read", description: "Melihat audit log aktivitas pengguna" },
-
-  // M4 - Penjualan
-  { code: "m4.products.read", description: "Melihat katalog produk dan jasa" },
-  { code: "m4.products.manage", description: "Menambah, mengubah, dan menonaktifkan produk dan jasa" },
-  { code: "m4.customers.read", description: "Melihat daftar dan detail pelanggan" },
-  { code: "m4.customers.manage", description: "Menambah dan mengubah data pelanggan" },
-  { code: "m4.quotations.read", description: "Melihat penawaran harga (quotation)" },
-  { code: "m4.quotations.manage", description: "Membuat dan mengubah draf penawaran harga" },
-  { code: "m4.quotations.approve", description: "Menyetujui atau menolak penawaran harga" },
-  { code: "m4.invoices.read", description: "Melihat daftar dan detail faktur tagihan (invoice)" },
-  { code: "m4.invoices.manage", description: "Menerbitkan faktur tagihan (konversi dari penawaran)" },
-  { code: "m4.orders.read", description: "Melihat daftar dan riwayat pesanan" },
-  { code: "m4.orders.create", description: "Membuat pesanan dari keranjang belanja (checkout)" },
-  { code: "m4.orders.manage", description: "Memproses, menyelesaikan, atau membatalkan pesanan" },
-  { code: "m4.payments.manage", description: "Memulai dan memproses pembayaran tagihan (Midtrans)" },
-  { code: "m4.taxes.manage", description: "Mengatur tarif pajak penjualan" },
-  { code: "m4.reports.read", description: "Melihat ringkasan penjualan dan laporan dashboard" },
+  { code: "iam.user.view", name: "View User", description: "Melihat daftar dan detail akun pengguna" },
+  { code: "iam.user.create", name: "Create User", description: "Menambah akun pengguna" },
+  { code: "iam.user.edit", name: "Edit User", description: "Mengubah data akun pengguna" },
+  { code: "iam.user.deactivate", name: "Deactivate User", description: "Menonaktifkan akun pengguna" },
+  { code: "iam.role.view", name: "View Role", description: "Melihat daftar peran dan izinnya" },
+  { code: "iam.role.create", name: "Create Role", description: "Membuat peran baru" },
+  { code: "iam.role.assign", name: "Assign Role Permission", description: "Mengatur izin peran" },
+  { code: "iam.division.view", name: "View Division", description: "Melihat daftar divisi" },
+  { code: "iam.division.create", name: "Create Division", description: "Membuat divisi baru" },
+  { code: "iam.audit-log.view", name: "View Audit Log", description: "Melihat audit log aktivitas pengguna" },
+  { code: "iam.permission.submit", name: "Submit Permission", description: "Mendaftarkan domain, aksi kustom, dan hak akses milik modul sendiri" },
+  { code: "iam.permission.manage", name: "Manage Permission Registry", description: "Mengelola modul pengaju, domain, dan persetujuan aksi kustom" },
 ];
-
-const codesOf = (prefix: string) =>
-  PERMISSIONS.filter((p) => p.code.startsWith(prefix)).map((p) => p.code);
 
 // Izin per peran bawaan platform. Kunci = roles.code.
 // Seed ini hanya menambah; izin yang dihapus dari daftar tidak otomatis dicabut dari database.
+// iam.permission.* tidak diberikan ke peran: hak itu melekat pada super admin dan admin modul.
 const ROLE_GRANTS: Record<string, string[]> = {
-  // Admin partner: semua izin M1 + izin M4 sesuai daftar M4
-  partner: [
-    ...codesOf("m1."),
-    "m4.products.manage",
-    "m4.products.read",
-    "m4.customers.manage",
-    "m4.customers.read",
-    "m4.quotations.manage",
-    "m4.quotations.read",
-    "m4.quotations.approve",
-    "m4.invoices.manage",
-    "m4.invoices.read",
-    "m4.orders.manage",
-    "m4.orders.read",
-    "m4.reports.read",
-  ],
-  // Di daftar M4 kodenya "admin"; di platform ini peran itu adalah "administrator"
-  administrator: codesOf("m4."),
-  customer: [
-    "m4.products.read",
-    "m4.orders.create",
-    "m4.orders.read",
-    "m4.invoices.read",
-    "m4.payments.manage",
-  ],
+  partner: PERMISSIONS.map((p) => p.code).filter((c) => !c.startsWith("iam.permission.")),
 };
 
 async function main() {
@@ -122,12 +92,30 @@ async function main() {
   });
 
   // Katalog izin: code adalah PK, jadi upsert aman dijalankan berulang
+  await prisma.permissionModule.upsert({
+    where: { code: M1_MODULE.code },
+    update: {},
+    create: M1_MODULE,
+  });
+  await prisma.permissionDomain.upsert({
+    where: { code: M1_DOMAIN.code },
+    update: {},
+    create: { ...M1_DOMAIN, moduleCode: M1_MODULE.code },
+  });
   for (const p of PERMISSIONS) {
-    const mod = p.code.split(".")[0];
+    const [domainCode, , actionCode] = p.code.split(".");
+    const data = {
+      name: p.name,
+      description: p.description,
+      domainCode,
+      actionCode,
+      moduleCode: M1_MODULE.code,
+      status: "approved" as const,
+    };
     await prisma.permission.upsert({
       where: { code: p.code },
-      update: { module: mod, description: p.description },
-      create: { code: p.code, module: mod, description: p.description },
+      update: data,
+      create: { code: p.code, ...data },
     });
   }
 

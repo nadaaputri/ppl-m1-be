@@ -124,7 +124,7 @@ func TestCurrentSessionRefreshesClaims(t *testing.T) {
 	if claims.Division == nil || *claims.Division != "finance" {
 		t.Fatal("division belum diperbarui")
 	}
-	if len(claims.Permissions) != 1 || claims.Permissions[0] != "m1.audit.read" {
+	if len(claims.Permissions) != 1 || claims.Permissions[0] != "iam.audit-log.view" {
 		t.Fatal("permission belum diperbarui")
 	}
 }
@@ -142,7 +142,7 @@ func activeSessionStore() sessionStoreStub {
 			DivisionCode:   sql.NullString{String: "finance", Valid: true},
 			DivisionActive: true,
 		},
-		permissions: []string{"m1.audit.read"},
+		permissions: []string{"iam.audit-log.view"},
 	}
 }
 

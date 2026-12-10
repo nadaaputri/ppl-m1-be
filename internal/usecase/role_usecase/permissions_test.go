@@ -29,7 +29,7 @@ func (s *permissionLookupStub) GetRolePermissionCodes(
 }
 
 func TestGetRolePermissionsReturnsAssignedCodes(t *testing.T) {
-	codes := []string{"m1.user.view"}
+	codes := []string{"iam.user.view"}
 	uc := New(&permissionLookupStub{codes: codes})
 	got, err := uc.GetRolePermissions(context.Background(), 7)
 	if err != nil {
@@ -55,10 +55,10 @@ func TestCheckPermissionCodes(t *testing.T) {
 		want  error
 	}{
 		{"kosong", []string{}, nil},
-		{"valid", []string{"m1.user.view"}, nil},
-		{"duplikat", []string{"m1.user.view", "m1.user.view"}, ErrDuplicatePermission},
-		{"koma", []string{"m1.user,view"}, ErrInvalidPermissionCode},
-		{"spasi", []string{" m1.user.view"}, ErrInvalidPermissionCode},
+		{"valid", []string{"iam.user.view"}, nil},
+		{"duplikat", []string{"iam.user.view", "iam.user.view"}, ErrDuplicatePermission},
+		{"koma", []string{"iam.user,view"}, ErrInvalidPermissionCode},
+		{"spasi", []string{" iam.user.view"}, ErrInvalidPermissionCode},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

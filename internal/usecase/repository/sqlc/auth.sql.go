@@ -88,7 +88,7 @@ func (q *Queries) GetUserByEmail(ctx context.Context, email string) (GetUserByEm
 }
 
 const getUserPermissionCodes = `-- name: GetUserPermissionCodes :many
-SELECT permission_code
+SELECT effective_permissions.permission_code
 FROM (
     SELECT rp.permission_code
     FROM users u
@@ -102,7 +102,10 @@ FROM (
     JOIN division_permissions dp ON dp.division_id = u.division_id
     WHERE u.id = $1::int
 ) AS effective_permissions
-ORDER BY permission_code
+JOIN permissions p
+    ON p.code = effective_permissions.permission_code
+   AND p.status = 'approved'
+ORDER BY effective_permissions.permission_code
 `
 
 func (q *Queries) GetUserPermissionCodes(ctx context.Context, userID int32) ([]string, error) {

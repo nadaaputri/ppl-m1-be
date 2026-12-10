@@ -73,7 +73,7 @@ bahwa seluruh acceptance criteria telah selesai.
   M1-US2 --- Audit log    Tabel audit log, pencatatan  Route audit partner
                           aktivitas penting, endpoint  memeriksa role partner
                           audit log partner dan        dan permission
-                          platform, pagination, urutan `m1.audit.read`.
+                          platform, pagination, urutan `iam.audit-log.view`.
                           terbaru lebih dahulu
 
   M1-US3 --- Pengelolaan  Create, list, detail,        Route pengelolaan akun
@@ -548,7 +548,7 @@ Middleware yang tersedia pada source code:
   `/divisions`                        JWT valid dan Super Admin.
 
   `/audit-logs`                       JWT valid, role partner, dan
-                                      permission `m1.audit.read`.
+                                      permission `iam.audit-log.view`.
 
   `/platform/audit-logs`              JWT valid dan Super Admin.
   -----------------------------------------------------------------------
@@ -748,8 +748,8 @@ Contoh membuat role:
   "name": "Supervisor Gudang",
   "description": "Mengelola aktivitas gudang",
   "permission_codes": [
-    "m1.users.read",
-    "m1.audit.read"
+    "iam.user.view",
+    "iam.audit-log.view"
   ]
 }
 ```
@@ -759,8 +759,8 @@ Contoh mengganti permission role:
 ``` json
 {
   "permission_codes": [
-    "m1.users.read",
-    "m1.audit.read"
+    "iam.user.view",
+    "iam.audit-log.view"
   ]
 }
 ```
@@ -816,7 +816,7 @@ waktu terbaru (`created_at DESC`) dan ID terbesar lebih dahulu untuk
 timestamp yang sama.
 
 Pada implementasi saat ini, route `/audit-logs` memeriksa role partner,
-scope partner, dan permission `m1.audit.read`.
+scope partner, dan permission `iam.audit-log.view`.
 
 ## Format Request dan Response
 

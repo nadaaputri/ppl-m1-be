@@ -23,7 +23,9 @@ func (u *Usecase) ListPermissions(ctx context.Context, in PermissionListInput) (
 	}
 	items := make([]Permission, 0, len(rows))
 	for _, row := range rows {
-		items = append(items, Permission{Code: row.Code, Module: row.Module, Description: row.Description})
+		items = append(items, Permission{
+			Code: row.Code, Module: row.Module, Name: row.Name, Description: row.Description,
+		})
 	}
 	return PermissionListResult{Items: items, Total: int(total)}, nil
 }

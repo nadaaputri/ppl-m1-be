@@ -25,8 +25,9 @@ type meResponse struct {
 	Role         string  `json:"role"`
 	Division     *string `json:"division"`
 	PartnerID    *int32  `json:"partner_id"`
-	UnitUsahaID  *int32  `json:"unit_usaha_id"`
-	IsSuperAdmin bool    `json:"is_super_admin"`
+	UnitUsahaID  *int32   `json:"unit_usaha_id"`
+	IsSuperAdmin bool     `json:"is_super_admin"`
+	Permissions  []string `json:"permissions"`
 }
 
 type changePasswordRequest struct {
@@ -48,7 +49,16 @@ func toMeResponse(c *utils.Claims) meResponse {
 		PartnerID:    c.PartnerID,
 		UnitUsahaID:  c.UnitUsahaID,
 		IsSuperAdmin: c.IsSuperAdmin,
+		Permissions:  nonNilStrings(c.Permissions),
 	}
+}
+
+// Kontrak hak akses Bagian 7.2: tanpa izin dikirim [], bukan null.
+func nonNilStrings(s []string) []string {
+	if s == nil {
+		return []string{}
+	}
+	return s
 }
 
 func toLoginInput(req loginRequest, ip string) auth_usecase.LoginInput {

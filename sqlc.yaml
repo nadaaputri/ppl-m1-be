@@ -9,6 +9,7 @@ sql:
       - "prisma/migrations/20261110042539_align_schema_to_final_erd/migration.sql"
       - "prisma/migrations/20261117125430_add_revoked_tokens/migration.sql"
       - "prisma/migrations/20261117233536_drop_partner_id_roles_divisions/migration.sql"
+      - "prisma/migrations/20261210150000_add_permission_registry/migration.sql"
     gen:
       go:
         package: "sqlc"

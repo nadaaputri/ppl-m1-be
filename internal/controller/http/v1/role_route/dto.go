@@ -31,6 +31,7 @@ type setPermissionsRequest struct {
 type permissionResponse struct {
 	Code        string `json:"code"`
 	Module      string `json:"module"`
+	Name        string `json:"name"`
 	Description string `json:"description"`
 }
 
@@ -70,7 +71,7 @@ func toPermissionList(items []role_usecase.Permission) []permissionResponse {
 	out := make([]permissionResponse, 0, len(items))
 	for _, item := range items {
 		out = append(out, permissionResponse{
-			Code: item.Code, Module: item.Module, Description: item.Description,
+			Code: item.Code, Module: item.Module, Name: item.Name, Description: item.Description,
 		})
 	}
 	return out

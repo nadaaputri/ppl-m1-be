@@ -6,10 +6,97 @@ package sqlc
 
 import (
 	"database/sql"
+	"database/sql/driver"
+	"fmt"
 	"time"
 
 	"github.com/sqlc-dev/pqtype"
 )
+
+type DomainStatus string
+
+const (
+	DomainStatusActive    DomainStatus = "active"
+	DomainStatusSuspended DomainStatus = "suspended"
+)
+
+func (e *DomainStatus) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = DomainStatus(s)
+	case string:
+		*e = DomainStatus(s)
+	default:
+		return fmt.Errorf("unsupported scan type for DomainStatus: %T", src)
+	}
+	return nil
+}
+
+type NullDomainStatus struct {
+	DomainStatus DomainStatus
+	Valid        bool // Valid is true if DomainStatus is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullDomainStatus) Scan(value interface{}) error {
+	if value == nil {
+		ns.DomainStatus, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.DomainStatus.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullDomainStatus) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.DomainStatus), nil
+}
+
+type ReviewStatus string
+
+const (
+	ReviewStatusPending  ReviewStatus = "pending"
+	ReviewStatusApproved ReviewStatus = "approved"
+	ReviewStatusRejected ReviewStatus = "rejected"
+)
+
+func (e *ReviewStatus) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = ReviewStatus(s)
+	case string:
+		*e = ReviewStatus(s)
+	default:
+		return fmt.Errorf("unsupported scan type for ReviewStatus: %T", src)
+	}
+	return nil
+}
+
+type NullReviewStatus struct {
+	ReviewStatus ReviewStatus
+	Valid        bool // Valid is true if ReviewStatus is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullReviewStatus) Scan(value interface{}) error {
+	if value == nil {
+		ns.ReviewStatus, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.ReviewStatus.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullReviewStatus) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.ReviewStatus), nil
+}
 
 type AuditLog struct {
 	ID         int32
@@ -43,8 +130,42 @@ type DivisionPermission struct {
 
 type Permission struct {
 	Code        string
-	Module      string
 	Description string
+	ActionCode  string
+	CreatedAt   time.Time
+	DomainCode  string
+	ModuleCode  string
+	Name        string
+	Status      ReviewStatus
+	UpdatedAt   time.Time
+}
+
+type PermissionAction struct {
+	Code        string
+	Description string
+	ModuleCode  string
+	Status      ReviewStatus
+	ReviewedBy  sql.NullInt32
+	ReviewedAt  sql.NullTime
+	CreatedAt   time.Time
+}
+
+type PermissionDomain struct {
+	Code        string
+	Name        string
+	Description sql.NullString
+	ModuleCode  string
+	Status      DomainStatus
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+}
+
+type PermissionModule struct {
+	Code        string
+	Name        string
+	AdminUserID sql.NullInt32
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
 }
 
 type RevokedToken struct {

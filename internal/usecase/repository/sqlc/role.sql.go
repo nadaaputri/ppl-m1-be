@@ -14,6 +14,7 @@ import (
 const countPermissions = `-- name: CountPermissions :one
 SELECT COUNT(*)
 FROM permissions
+WHERE status = 'approved'
 `
 
 func (q *Queries) CountPermissions(ctx context.Context) (int64, error) {
@@ -26,7 +27,8 @@ func (q *Queries) CountPermissions(ctx context.Context) (int64, error) {
 const countPermissionsByCodes = `-- name: CountPermissionsByCodes :one
 SELECT COUNT(*)
 FROM permissions
-WHERE code = ANY(
+WHERE status = 'approved'
+  AND code = ANY(
     string_to_array(
         NULLIF($1::text, ''),
         ','
@@ -207,9 +209,10 @@ func (q *Queries) GetRolePermissionCodes(ctx context.Context, roleID int32) ([]s
 }
 
 const listPermissions = `-- name: ListPermissions :many
-SELECT code, module, description
+SELECT code, module_code AS module, name, description
 FROM permissions
-ORDER BY module, code
+WHERE status = 'approved'
+ORDER BY module_code, code
 LIMIT $2::int
 OFFSET $1::int
 `
@@ -219,16 +222,28 @@ type ListPermissionsParams struct {
 	PageLimit  int32
 }
 
-func (q *Queries) ListPermissions(ctx context.Context, arg ListPermissionsParams) ([]Permission, error) {
+type ListPermissionsRow struct {
+	Code        string
+	Module      string
+	Name        string
+	Description string
+}
+
+func (q *Queries) ListPermissions(ctx context.Context, arg ListPermissionsParams) ([]ListPermissionsRow, error) {
 	rows, err := q.db.QueryContext(ctx, listPermissions, arg.PageOffset, arg.PageLimit)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []Permission
+	var items []ListPermissionsRow
 	for rows.Next() {
-		var i Permission
-		if err := rows.Scan(&i.Code, &i.Module, &i.Description); err != nil {
+		var i ListPermissionsRow
+		if err := rows.Scan(
+			&i.Code,
+			&i.Module,
+			&i.Name,
+			&i.Description,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
