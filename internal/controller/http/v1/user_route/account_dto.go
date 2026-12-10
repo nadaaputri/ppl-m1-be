@@ -123,7 +123,8 @@ func updateFieldErrors(req updateUserRequest) map[string]string {
 	if req.Role != nil && !utils.CodePattern.MatchString(*req.Role) {
 		fields["role"] = "Kode Role tidak valid"
 	}
-	if req.Division != nil && !utils.CodePattern.MatchString(*req.Division) {
+	// "" diizinkan: artinya divisi akun dikosongkan.
+	if req.Division != nil && *req.Division != "" && !utils.CodePattern.MatchString(*req.Division) {
 		fields["division"] = "Kode Division tidak valid"
 	}
 	if req.UnitUsahaID != nil && *req.UnitUsahaID < 1 {

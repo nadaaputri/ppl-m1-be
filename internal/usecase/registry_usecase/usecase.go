@@ -27,6 +27,9 @@ type registryStore interface {
 	RegisterRegistryPermissions(context.Context, sqlc.RegisterRegistryPermissionsParams) error
 	UpdateRegistryPermission(context.Context, sqlc.UpdateRegistryPermissionParams) (string, error)
 	DeleteRegistryPermission(context.Context, sqlc.DeleteRegistryPermissionParams) (string, error)
+
+	CreateRegistryAction(context.Context, sqlc.CreateRegistryActionParams) (string, error)
+	ReviewRegistryAction(context.Context, sqlc.ReviewRegistryActionParams) (string, error)
 }
 
 type Usecase struct {

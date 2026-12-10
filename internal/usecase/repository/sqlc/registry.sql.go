@@ -42,6 +42,56 @@ func (q *Queries) CountRegistryPermissions(ctx context.Context, arg CountRegistr
 	return count, err
 }
 
+const createRegistryAction = `-- name: CreateRegistryAction :one
+WITH created AS (
+    INSERT INTO permission_actions (code, description, module_code)
+    VALUES (
+        $1::varchar(30),
+        $2::varchar(255),
+        $3::varchar(30)
+    )
+    RETURNING code, description, module_code
+),
+logged AS (
+    INSERT INTO audit_logs (user_id, action, resource, new_value, ip_address, actor_name, actor_email)
+    SELECT
+        $4::int,
+        'PERMISSION_ACTION_PROPOSED',
+        'permission_actions',
+        jsonb_build_object('code', created.code, 'description', created.description, 'module', created.module_code),
+        $5::varchar(45),
+        actor.name,
+        actor.email
+    FROM created
+    LEFT JOIN users actor ON actor.id = $4::int
+    RETURNING id
+)
+SELECT created.code
+FROM created
+CROSS JOIN (SELECT COUNT(*) FROM logged) AS audit_saved
+`
+
+type CreateRegistryActionParams struct {
+	Code        string
+	Description string
+	ModuleCode  string
+	ActorID     int32
+	IpAddress   sql.NullString
+}
+
+func (q *Queries) CreateRegistryAction(ctx context.Context, arg CreateRegistryActionParams) (string, error) {
+	row := q.db.QueryRowContext(ctx, createRegistryAction,
+		arg.Code,
+		arg.Description,
+		arg.ModuleCode,
+		arg.ActorID,
+		arg.IpAddress,
+	)
+	var code string
+	err := row.Scan(&code)
+	return code, err
+}
+
 const createRegistryDomain = `-- name: CreateRegistryDomain :one
 WITH created AS (
     INSERT INTO permission_domains (code, name, description, module_code)
@@ -614,6 +664,67 @@ func (q *Queries) RegisterRegistryPermissions(ctx context.Context, arg RegisterR
 		arg.Entries,
 	)
 	return err
+}
+
+const reviewRegistryAction = `-- name: ReviewRegistryAction :one
+WITH reviewed AS (
+    UPDATE permission_actions
+    SET status = $1::"ReviewStatus",
+        reviewed_by = $2::int,
+        reviewed_at = NOW()
+    WHERE code = $3::varchar(30) AND status = 'pending'
+    RETURNING code, status
+),
+affected AS (
+    UPDATE permissions p
+    SET status = reviewed.status,
+        updated_at = NOW()
+    FROM reviewed
+    WHERE p.action_code = reviewed.code AND p.status = 'pending'
+    RETURNING p.code
+),
+logged AS (
+    INSERT INTO audit_logs (user_id, action, resource, old_value, new_value, ip_address, actor_name, actor_email)
+    SELECT
+        $2::int,
+        'PERMISSION_ACTION_REVIEWED',
+        'permission_actions',
+        jsonb_build_object('code', reviewed.code, 'status', 'pending'),
+        jsonb_build_object(
+            'code', reviewed.code,
+            'status', reviewed.status,
+            'permissions', COALESCE((SELECT jsonb_agg(a.code) FROM affected a), '[]'::jsonb)
+        ),
+        $4::varchar(45),
+        actor.name,
+        actor.email
+    FROM reviewed
+    LEFT JOIN users actor ON actor.id = $2::int
+    RETURNING id
+)
+SELECT reviewed.code
+FROM reviewed
+CROSS JOIN (SELECT COUNT(*) FROM logged) AS audit_saved
+`
+
+type ReviewRegistryActionParams struct {
+	Status    ReviewStatus
+	ActorID   int32
+	Code      string
+	IpAddress sql.NullString
+}
+
+// Hanya aksi yang masih pending yang bisa ditinjau; hak akses yang menunggunya ikut berubah.
+func (q *Queries) ReviewRegistryAction(ctx context.Context, arg ReviewRegistryActionParams) (string, error) {
+	row := q.db.QueryRowContext(ctx, reviewRegistryAction,
+		arg.Status,
+		arg.ActorID,
+		arg.Code,
+		arg.IpAddress,
+	)
+	var code string
+	err := row.Scan(&code)
+	return code, err
 }
 
 const setRegistryDomainStatus = `-- name: SetRegistryDomainStatus :one

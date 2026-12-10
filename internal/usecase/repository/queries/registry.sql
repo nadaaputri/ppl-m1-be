@@ -337,3 +337,72 @@ logged AS (
 SELECT deleted.code
 FROM deleted
 CROSS JOIN (SELECT COUNT(*) FROM logged) AS audit_saved;
+
+-- name: CreateRegistryAction :one
+WITH created AS (
+    INSERT INTO permission_actions (code, description, module_code)
+    VALUES (
+        sqlc.arg(code)::varchar(30),
+        sqlc.arg(description)::varchar(255),
+        sqlc.arg(module_code)::varchar(30)
+    )
+    RETURNING code, description, module_code
+),
+logged AS (
+    INSERT INTO audit_logs (user_id, action, resource, new_value, ip_address, actor_name, actor_email)
+    SELECT
+        sqlc.arg(actor_id)::int,
+        'PERMISSION_ACTION_PROPOSED',
+        'permission_actions',
+        jsonb_build_object('code', created.code, 'description', created.description, 'module', created.module_code),
+        sqlc.narg(ip_address)::varchar(45),
+        actor.name,
+        actor.email
+    FROM created
+    LEFT JOIN users actor ON actor.id = sqlc.arg(actor_id)::int
+    RETURNING id
+)
+SELECT created.code
+FROM created
+CROSS JOIN (SELECT COUNT(*) FROM logged) AS audit_saved;
+
+-- Hanya aksi yang masih pending yang bisa ditinjau; hak akses yang menunggunya ikut berubah.
+-- name: ReviewRegistryAction :one
+WITH reviewed AS (
+    UPDATE permission_actions
+    SET status = sqlc.arg(status)::"ReviewStatus",
+        reviewed_by = sqlc.arg(actor_id)::int,
+        reviewed_at = NOW()
+    WHERE code = sqlc.arg(code)::varchar(30) AND status = 'pending'
+    RETURNING code, status
+),
+affected AS (
+    UPDATE permissions p
+    SET status = reviewed.status,
+        updated_at = NOW()
+    FROM reviewed
+    WHERE p.action_code = reviewed.code AND p.status = 'pending'
+    RETURNING p.code
+),
+logged AS (
+    INSERT INTO audit_logs (user_id, action, resource, old_value, new_value, ip_address, actor_name, actor_email)
+    SELECT
+        sqlc.arg(actor_id)::int,
+        'PERMISSION_ACTION_REVIEWED',
+        'permission_actions',
+        jsonb_build_object('code', reviewed.code, 'status', 'pending'),
+        jsonb_build_object(
+            'code', reviewed.code,
+            'status', reviewed.status,
+            'permissions', COALESCE((SELECT jsonb_agg(a.code) FROM affected a), '[]'::jsonb)
+        ),
+        sqlc.narg(ip_address)::varchar(45),
+        actor.name,
+        actor.email
+    FROM reviewed
+    LEFT JOIN users actor ON actor.id = sqlc.arg(actor_id)::int
+    RETURNING id
+)
+SELECT reviewed.code
+FROM reviewed
+CROSS JOIN (SELECT COUNT(*) FROM logged) AS audit_saved;

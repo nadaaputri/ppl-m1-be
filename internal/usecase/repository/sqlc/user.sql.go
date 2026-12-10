@@ -532,8 +532,11 @@ updated AS (
     SET
         name = COALESCE($2::varchar(150), target.name),
         role_id = COALESCE($3::int, target.role_id),
-        division_id = COALESCE($4::int, target.division_id),
-        unit_usaha_id = COALESCE($5::int, target.unit_usaha_id),
+        division_id = CASE
+            WHEN $4::boolean THEN NULL
+            ELSE COALESCE($5::int, target.division_id)
+        END,
+        unit_usaha_id = COALESCE($6::int, target.unit_usaha_id),
         updated_at = NOW()
     FROM target
     WHERE u.id = target.id
@@ -549,7 +552,7 @@ logged AS (
     )
     SELECT
         target.partner_id,
-        $6::int,
+        $7::int,
         'USER_UPDATED',
         'users',
         target.id,
@@ -569,14 +572,14 @@ logged AS (
             'unit_usaha_id', updated.unit_usaha_id,
             'is_active', updated.is_active
         ),
-        $7::varchar(45),
+        $8::varchar(45),
         actor.name,
         actor.email
     FROM target
     JOIN updated ON updated.id = target.id
     LEFT JOIN roles updated_role ON updated_role.id = updated.role_id
     LEFT JOIN divisions updated_division ON updated_division.id = updated.division_id
-    LEFT JOIN users actor ON actor.id = $6::int
+    LEFT JOIN users actor ON actor.id = $7::int
     RETURNING id
 )
 SELECT
@@ -596,13 +599,14 @@ CROSS JOIN (SELECT COUNT(*) FROM logged) AS audit_saved
 `
 
 type UpdateAccountParams struct {
-	ID          int32
-	Name        sql.NullString
-	RoleID      sql.NullInt32
-	DivisionID  sql.NullInt32
-	UnitUsahaID sql.NullInt32
-	ActorID     int32
-	IpAddress   sql.NullString
+	ID            int32
+	Name          sql.NullString
+	RoleID        sql.NullInt32
+	ClearDivision bool
+	DivisionID    sql.NullInt32
+	UnitUsahaID   sql.NullInt32
+	ActorID       int32
+	IpAddress     sql.NullString
 }
 
 type UpdateAccountRow struct {
@@ -622,6 +626,7 @@ func (q *Queries) UpdateAccount(ctx context.Context, arg UpdateAccountParams) (U
 		arg.ID,
 		arg.Name,
 		arg.RoleID,
+		arg.ClearDivision,
 		arg.DivisionID,
 		arg.UnitUsahaID,
 		arg.ActorID,

@@ -54,6 +54,7 @@ func (u *Usecase) updateParams(ctx context.Context, in UpdateAccountInput) (sqlc
 	return sqlc.UpdateAccountParams{
 		ID: in.TargetID, Name: name, RoleID: roleID,
 		DivisionID: divisionID, UnitUsahaID: unitID,
+		ClearDivision: in.Division != nil && *in.Division == "",
 		ActorID: in.ActorID, IpAddress: utils.NullText(in.IP),
 	}, nil
 }
@@ -84,8 +85,10 @@ func (u *Usecase) updateRoleID(ctx context.Context, code *string) (sql.NullInt32
 	return sql.NullInt32{Int32: id, Valid: true}, nil
 }
 
+// updateDivisionID: nil berarti divisi tidak diubah, "" berarti dikosongkan
+// (ditandai ClearDivision di updateParams). Keduanya tidak butuh ID.
 func (u *Usecase) updateDivisionID(ctx context.Context, code *string) (sql.NullInt32, error) {
-	if code == nil {
+	if code == nil || *code == "" {
 		return sql.NullInt32{}, nil
 	}
 	if !utils.CodePattern.MatchString(*code) {

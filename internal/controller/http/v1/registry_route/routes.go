@@ -28,11 +28,14 @@ func Mount(
 	registry.POST("/permissions", handler.RegisterPermissions)
 	registry.PATCH("/permissions/:slug", handler.UpdatePermission)
 	registry.DELETE("/permissions/:slug", handler.DeletePermission)
+	registry.POST("/actions", handler.ProposeAction)
 
 	super := middleware.RequireSuperAdmin()
 	registry.PATCH("/domains/:code/status", super, handler.SetDomainStatus)
 	registry.POST("/modules", super, handler.CreateModule)
 	registry.PATCH("/modules/:code", super, handler.UpdateModule)
+	registry.POST("/actions/:code/approve", super, handler.ApproveAction)
+	registry.POST("/actions/:code/reject", super, handler.RejectAction)
 }
 
 // Registry hanya untuk super admin dan admin modul. Sengaja tidak memakai

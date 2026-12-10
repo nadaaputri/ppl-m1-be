@@ -63,44 +63,5 @@ func (u *Usecase) SetRolePermissions(
 }
 
 func (u *Usecase) validatePermissionCodes(ctx context.Context, codes []string) error {
-	if err := checkPermissionCodes(codes); err != nil {
-		return err
-	}
-	count, err := u.store.CountPermissionsByCodes(ctx, strings.Join(codes, ","))
-	if err != nil {
-		return err
-	}
-	if int(count) != len(codes) {
-		return u.unassignableReason(ctx, codes)
-	}
-	return nil
-}
-
-// Membedakan kode yang tidak ada dari kode yang ada tetapi belum/tidak disetujui.
-func (u *Usecase) unassignableReason(ctx context.Context, codes []string) error {
-	count, err := u.store.CountRegisteredPermissionsByCodes(ctx, strings.Join(codes, ","))
-	if err != nil {
-		return err
-	}
-	if int(count) == len(codes) {
-		return ErrPermissionNotApproved
-	}
-	return ErrPermissionNotFound
-}
-
-func checkPermissionCodes(codes []string) error {
-	seen := make(map[string]bool, len(codes))
-	for _, code := range codes {
-		if code == "" || strings.TrimSpace(code) != code || strings.Contains(code, ",") {
-			return ErrInvalidPermissionCode
-		}
-		if strings.HasPrefix(code, accountPermissionPrefix) {
-			return ErrAccountPermission
-		}
-		if seen[code] {
-			return ErrDuplicatePermission
-		}
-		seen[code] = true
-	}
-	return nil
+	return utils.ValidateAssignablePermissions(ctx, u.store, codes)
 }

@@ -18,6 +18,15 @@ type createRequest struct {
 	Name string `json:"name" binding:"required,max=100"`
 }
 
+type setPermissionsRequest struct {
+	PermissionCodes *[]string `json:"permission_codes" binding:"required"`
+}
+
+type permissionsResponse struct {
+	DivisionID      int32    `json:"division_id"`
+	PermissionCodes []string `json:"permission_codes"`
+}
+
 type divisionResponse struct {
 	ID        int32     `json:"id"`
 	Code      string    `json:"code"`
@@ -50,4 +59,11 @@ func toDivisionList(items []division_usecase.Division) []divisionResponse {
 		out = append(out, toDivisionResponse(item))
 	}
 	return out
+}
+
+func toPermissionsResponse(id int32, codes []string) permissionsResponse {
+	if codes == nil {
+		codes = []string{}
+	}
+	return permissionsResponse{DivisionID: id, PermissionCodes: codes}
 }

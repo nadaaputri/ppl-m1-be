@@ -82,6 +82,37 @@ func (h *Handler) SetDomainStatus(c *gin.Context) {
 	httpserver.Success(c, http.StatusOK, nil)
 }
 
+func (h *Handler) ProposeAction(c *gin.Context) {
+	var req proposeActionRequest
+	if !bind(c, &req) {
+		return
+	}
+	action, err := h.uc.ProposeAction(c.Request.Context(), actor(c), registry_usecase.ActionInput{
+		Module: req.Module, Code: req.Code, Description: req.Description,
+	})
+	if err != nil {
+		h.writeError(c, err)
+		return
+	}
+	httpserver.Success(c, http.StatusCreated, actionResponse(action))
+}
+
+func (h *Handler) ApproveAction(c *gin.Context) {
+	h.reviewAction(c, true)
+}
+
+func (h *Handler) RejectAction(c *gin.Context) {
+	h.reviewAction(c, false)
+}
+
+func (h *Handler) reviewAction(c *gin.Context, approve bool) {
+	if err := h.uc.ReviewAction(c.Request.Context(), actor(c), c.Param("code"), approve); err != nil {
+		h.writeError(c, err)
+		return
+	}
+	httpserver.Success(c, http.StatusOK, nil)
+}
+
 // bind hanya membaca JSON; aturan isian diperiksa usecase agar pesannya sesuai kontrak.
 func bind(c *gin.Context, req any) bool {
 	if err := c.ShouldBindJSON(req); err != nil {
@@ -109,6 +140,10 @@ func (h *Handler) writeError(c *gin.Context, err error) {
 		writePayloadError(c, payload)
 	case errors.As(err, &inUse):
 		httpserver.Fail(c, http.StatusConflict, httpserver.CodePermissionInUse, inUse.Error())
+	case errors.Is(err, registry_usecase.ErrActionNotFound):
+		httpserver.Fail(c, http.StatusNotFound, httpserver.CodeNotFound, "Aksi kustom tidak ditemukan")
+	case errors.Is(err, registry_usecase.ErrActionReviewed):
+		httpserver.Fail(c, http.StatusConflict, httpserver.CodeActionReviewed, "Aksi ini sudah ditinjau")
 	case errors.Is(err, registry_usecase.ErrPermissionNotFound):
 		httpserver.Fail(c, http.StatusNotFound, httpserver.CodeNotFound, "Hak akses tidak ditemukan")
 	case errors.As(err, &field):

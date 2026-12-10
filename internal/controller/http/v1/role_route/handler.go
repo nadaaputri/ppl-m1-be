@@ -8,6 +8,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"ppl-m1-be/internal/usecase/role_usecase"
+	"ppl-m1-be/internal/usecase/utils"
 	"ppl-m1-be/middleware"
 	"ppl-m1-be/pkg/httpserver"
 )
@@ -79,34 +80,15 @@ func (h *Handler) writeError(c *gin.Context, err error) {
 		httpserver.Fail(c, http.StatusConflict, httpserver.CodeRoleCodeDuplicate, "Kode peran sudah dipakai")
 	case errors.Is(err, role_usecase.ErrRoleNotFound):
 		httpserver.Fail(c, http.StatusNotFound, httpserver.CodeNotFound, "Peran tidak ditemukan")
-	case errors.Is(err, role_usecase.ErrPermissionNotFound),
-		errors.Is(err, role_usecase.ErrDuplicatePermission),
-		errors.Is(err, role_usecase.ErrInvalidPermissionCode),
-		errors.Is(err, role_usecase.ErrAccountPermission),
-		errors.Is(err, role_usecase.ErrPermissionNotApproved):
-		h.writePermissionError(c, err)
 	default:
+		if message, ok := utils.PermissionAssignmentMessage(err); ok {
+			httpserver.FailFields(c, httpserver.MsgValidation,
+				map[string]string{"permission_codes": message})
+			return
+		}
 		slog.Error("operasi peran gagal", "error", err)
 		httpserver.Fail(c, http.StatusInternalServerError, httpserver.CodeInternal, "Terjadi kesalahan pada server")
 	}
-}
-
-func (h *Handler) writePermissionError(c *gin.Context, err error) {
-	message := "Permission tidak terdaftar"
-	if errors.Is(err, role_usecase.ErrDuplicatePermission) {
-		message = "Terdapat kode permission duplikat"
-	}
-	if errors.Is(err, role_usecase.ErrInvalidPermissionCode) {
-		message = "Format kode permission tidak valid"
-	}
-	if errors.Is(err, role_usecase.ErrPermissionNotApproved) {
-		message = "Permission belum disetujui"
-	}
-	if errors.Is(err, role_usecase.ErrAccountPermission) {
-		message = "Izin iam.permission.* hanya untuk super admin dan admin modul, tidak bisa dipasang ke peran"
-	}
-	httpserver.FailFields(c, httpserver.MsgValidation,
-		map[string]string{"permission_codes": message})
 }
 
 func (h *Handler) ListPermissions(c *gin.Context) {

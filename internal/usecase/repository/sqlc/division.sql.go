@@ -97,6 +97,54 @@ func (q *Queries) CreateDivision(ctx context.Context, arg CreateDivisionParams) 
 	return i, err
 }
 
+const getDivisionByID = `-- name: GetDivisionByID :one
+SELECT name, is_active, created_at, id, code, updated_at FROM divisions WHERE id = $1::int
+`
+
+func (q *Queries) GetDivisionByID(ctx context.Context, id int32) (Division, error) {
+	row := q.db.QueryRowContext(ctx, getDivisionByID, id)
+	var i Division
+	err := row.Scan(
+		&i.Name,
+		&i.IsActive,
+		&i.CreatedAt,
+		&i.ID,
+		&i.Code,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const getDivisionPermissionCodes = `-- name: GetDivisionPermissionCodes :many
+SELECT permission_code
+FROM division_permissions
+WHERE division_id = $1::int
+ORDER BY permission_code
+`
+
+func (q *Queries) GetDivisionPermissionCodes(ctx context.Context, divisionID int32) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, getDivisionPermissionCodes, divisionID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var permission_code string
+		if err := rows.Scan(&permission_code); err != nil {
+			return nil, err
+		}
+		items = append(items, permission_code)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listDivisions = `-- name: ListDivisions :many
 SELECT name, is_active, created_at, id, code, updated_at
 FROM divisions
@@ -141,4 +189,84 @@ func (q *Queries) ListDivisions(ctx context.Context, arg ListDivisionsParams) ([
 		return nil, err
 	}
 	return items, nil
+}
+
+const setDivisionPermissions = `-- name: SetDivisionPermissions :exec
+WITH target_division AS (
+    SELECT id
+    FROM divisions
+    WHERE id = $3::int
+),
+old_permissions AS (
+    SELECT COALESCE(
+        array_agg(permission_code ORDER BY permission_code),
+        ARRAY[]::text[]
+    ) AS codes
+    FROM division_permissions
+    WHERE division_id = $3::int
+),
+removed AS (
+    DELETE FROM division_permissions
+    WHERE division_id = $3::int
+    RETURNING division_id
+),
+assigned AS (
+    INSERT INTO division_permissions (division_id, permission_code)
+    SELECT target_division.id, selected.code
+    FROM target_division
+    CROSS JOIN (SELECT COUNT(*) FROM removed) AS removal_done
+    CROSS JOIN LATERAL unnest(
+        string_to_array(
+            NULLIF($4::text, ''),
+            ','
+        )
+    ) AS selected(code)
+    RETURNING permission_code
+)
+INSERT INTO audit_logs (
+    partner_id, user_id, action, resource, resource_id,
+    old_value, new_value, ip_address, actor_name, actor_email
+)
+SELECT
+    NULL,
+    $1::int,
+    'DIVISION_PERMISSIONS_UPDATED',
+    'divisions',
+    target_division.id,
+    jsonb_build_object(
+        'permission_codes', old_permissions.codes
+    ),
+    jsonb_build_object(
+        'permission_codes',
+        COALESCE(
+            array_agg(assigned.permission_code)
+            FILTER (WHERE assigned.permission_code IS NOT NULL),
+            ARRAY[]::text[]
+        )
+    ),
+    $2::varchar(45),
+    actor.name,
+    actor.email
+FROM target_division
+CROSS JOIN old_permissions
+LEFT JOIN assigned ON TRUE
+LEFT JOIN users actor ON actor.id = $1::int
+GROUP BY target_division.id, old_permissions.codes, actor.name, actor.email
+`
+
+type SetDivisionPermissionsParams struct {
+	ActorID         int32
+	IpAddress       sql.NullString
+	DivisionID      int32
+	PermissionCodes string
+}
+
+func (q *Queries) SetDivisionPermissions(ctx context.Context, arg SetDivisionPermissionsParams) error {
+	_, err := q.db.ExecContext(ctx, setDivisionPermissions,
+		arg.ActorID,
+		arg.IpAddress,
+		arg.DivisionID,
+		arg.PermissionCodes,
+	)
+	return err
 }

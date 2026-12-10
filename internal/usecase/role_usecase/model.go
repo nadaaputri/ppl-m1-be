@@ -7,21 +7,21 @@ import (
 	"time"
 
 	"ppl-m1-be/internal/usecase/repository/sqlc"
+	"ppl-m1-be/internal/usecase/utils"
 )
 
 var (
-	ErrCodeTaken             = errors.New("kode peran global sudah dipakai")
-	ErrCodeReserved          = errors.New("kode peran dicadangkan sistem")
-	ErrRoleNotFound          = errors.New("peran tidak ditemukan")
-	ErrPermissionNotFound    = errors.New("permission tidak terdaftar")
-	ErrDuplicatePermission   = errors.New("permission duplikat")
-	ErrInvalidPermissionCode = errors.New("kode permission tidak valid")
-	ErrAccountPermission     = errors.New("permission melekat pada akun")
-	ErrPermissionNotApproved = errors.New("permission belum disetujui")
-)
+	ErrCodeTaken    = errors.New("kode peran global sudah dipakai")
+	ErrCodeReserved = errors.New("kode peran dicadangkan sistem")
+	ErrRoleNotFound = errors.New("peran tidak ditemukan")
 
-// Izin iam.permission.* melekat pada super admin dan admin modul, bukan pada peran.
-const accountPermissionPrefix = "iam.permission."
+	// Aturan izin sama dengan divisi, jadi errornya dipakai bersama.
+	ErrPermissionNotFound    = utils.ErrPermissionNotFound
+	ErrDuplicatePermission   = utils.ErrDuplicatePermission
+	ErrInvalidPermissionCode = utils.ErrInvalidPermissionCode
+	ErrAccountPermission     = utils.ErrAccountPermission
+	ErrPermissionNotApproved = utils.ErrPermissionNotApproved
+)
 
 var reservedCodes = []string{"administrator", "partner", "manajer", "customer"}
 

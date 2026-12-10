@@ -28,6 +28,7 @@ const (
 	CodeDatabaseUnavailable   = "DATABASE_UNAVAILABLE"
 	CodePermissionConflict    = "PERMISSION_CONFLICT"
 	CodePermissionInUse       = "PERMISSION_IN_USE"
+	CodeActionReviewed        = "ACTION_ALREADY_REVIEWED"
 )
 
 func Success(c *gin.Context, status int, data any) {

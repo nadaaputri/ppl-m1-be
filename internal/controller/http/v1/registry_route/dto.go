@@ -25,6 +25,12 @@ type createDomainRequest struct {
 	Description string `json:"description"`
 }
 
+type proposeActionRequest struct {
+	Module      string `json:"module"`
+	Code        string `json:"code"`
+	Description string `json:"description"`
+}
+
 type domainStatusRequest struct {
 	Status string `json:"status"`
 }

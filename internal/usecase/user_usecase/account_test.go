@@ -1,6 +1,7 @@
 package user_usecase
 
 import (
+	"context"
 	"testing"
 )
 
@@ -27,5 +28,33 @@ func TestToAccountParamsKeepsPartnerID(t *testing.T) {
 
 	if !params.PartnerID.Valid || params.PartnerID.Int32 != partnerID {
 		t.Fatalf("partner_id tidak tersimpan: %+v", params.PartnerID)
+	}
+}
+
+func TestUpdateParamsDivision(t *testing.T) {
+	empty := ""
+	name := "Nama Baru"
+	cases := []struct {
+		label     string
+		in        UpdateAccountInput
+		wantClear bool
+	}{
+		{"tidak dikirim berarti tidak berubah", UpdateAccountInput{Name: &name}, false},
+		{"string kosong berarti dikosongkan", UpdateAccountInput{Division: &empty}, true},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.label, func(t *testing.T) {
+			params, err := (&Usecase{}).updateParams(context.Background(), tc.in)
+			if err != nil {
+				t.Fatalf("error tidak terduga: %v", err)
+			}
+			if params.ClearDivision != tc.wantClear {
+				t.Fatalf("ClearDivision = %v, ingin %v", params.ClearDivision, tc.wantClear)
+			}
+			if params.DivisionID.Valid {
+				t.Fatalf("division_id harus kosong: %+v", params.DivisionID)
+			}
+		})
 	}
 }

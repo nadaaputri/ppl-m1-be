@@ -21,4 +21,6 @@ func Mount(
 	)
 	divisions.GET("", handler.List)
 	divisions.POST("", handler.Create)
+	divisions.GET("/:id/permissions", handler.GetPermissions)
+	divisions.PUT("/:id/permissions", handler.SetPermissions)
 }

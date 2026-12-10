@@ -499,6 +499,8 @@ paths:
       description: |
         Minimal satu field harus dikirim.
         Field yang dapat diperbarui: name, role, division, dan unit_usaha_id.
+        Kirim division berupa string kosong untuk mengosongkan divisi akun;
+        field yang tidak dikirim tidak berubah.
         Email dan partner_id tidak dapat diperbarui melalui endpoint ini.
       operationId: updateUser
       security:
@@ -821,6 +823,76 @@ paths:
                       message: Data yang dikirim tidak valid
                       fields:
                         permission_codes: Terdapat kode permission duplikat
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /divisions/{id}/permissions:
+    parameters:
+      - $ref: '#/components/parameters/IdPath'
+    get:
+      tags: [Divisions]
+      summary: Melihat permission yang terpasang pada divisi
+      operationId: getDivisionPermissions
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Daftar kode permission pada divisi
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DivisionPermissionsSuccess'
+        '400':
+          $ref: '#/components/responses/InvalidParameter'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Divisi tidak ditemukan
+        '500':
+          $ref: '#/components/responses/InternalError'
+    put:
+      tags: [Divisions]
+      summary: Mengganti daftar permission pada divisi
+      description: |
+        Mengganti seluruh daftar permission divisi dengan permission_codes yang dikirim.
+        Array kosong menghapus seluruh penetapan. Setiap kode harus terdaftar, sudah
+        disetujui, tidak duplikat, dan bukan iam.permission.*.
+        Izin efektif pengguna adalah gabungan izin peran dan izin divisinya.
+      operationId: setDivisionPermissions
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SetRolePermissionsRequest'
+            example:
+              permission_codes:
+                - iam.user.view
+      responses:
+        '200':
+          description: Penetapan permission berhasil diperbarui
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DivisionPermissionsSuccess'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Divisi tidak ditemukan
+        '422':
+          description: Kode permission tidak valid, tidak terdaftar, belum disetujui, atau duplikat
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationErrorResponse'
         '500':
           $ref: '#/components/responses/InternalError'
 
@@ -1245,6 +1317,79 @@ paths:
         '409':
           description: PERMISSION_IN_USE
 
+  /permission-registry/actions:
+    post:
+      tags: [Permission Registry]
+      summary: Mengusulkan aksi kustom
+      description: Super admin untuk modul apa pun, admin modul untuk modulnya sendiri. Berstatus pending.
+      operationId: proposeRegistryAction
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [module, code, description]
+              properties:
+                module: { type: string }
+                code: { type: string, maxLength: 30 }
+                description: { type: string, maxLength: 255 }
+      responses:
+        '201':
+          description: Aksi diusulkan
+        '401':
+          description: Token tidak valid
+        '403':
+          description: Atas nama modul lain
+        '422':
+          description: module, code, atau description tidak valid
+
+  /permission-registry/actions/{code}/approve:
+    post:
+      tags: [Permission Registry]
+      summary: Menyetujui aksi kustom
+      description: Khusus super admin. Hak akses yang menunggu aksi ini ikut menjadi approved.
+      operationId: approveRegistryAction
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: code, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: Berhasil
+        '401':
+          description: Token tidak valid
+        '403':
+          description: Bukan super admin
+        '404':
+          description: Bukan aksi kustom
+        '409':
+          description: ACTION_ALREADY_REVIEWED, aksi sudah ditinjau
+
+  /permission-registry/actions/{code}/reject:
+    post:
+      tags: [Permission Registry]
+      summary: Menolak aksi kustom
+      description: Khusus super admin. Hak akses yang menunggu aksi ini ikut menjadi rejected. Final.
+      operationId: rejectRegistryAction
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: code, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: Berhasil
+        '401':
+          description: Token tidak valid
+        '403':
+          description: Bukan super admin
+        '404':
+          description: Bukan aksi kustom
+        '409':
+          description: ACTION_ALREADY_REVIEWED, aksi sudah ditinjau
+
 components:
   securitySchemes:
     BearerAuth:
@@ -1559,7 +1704,8 @@ components:
           pattern: '^[a-z0-9]+([_-][a-z0-9]+)*$'
         division:
           type: string
-          pattern: '^[a-z0-9]+([_-][a-z0-9]+)*$'
+          pattern: '^([a-z0-9]+([_-][a-z0-9]+)*)?$'
+          description: String kosong berarti divisi dikosongkan.
         unit_usaha_id:
           type: integer
           format: int32
@@ -1670,6 +1816,25 @@ components:
           required: [role_id, permission_codes]
           properties:
             role_id:
+              type: integer
+              format: int32
+            permission_codes:
+              type: array
+              items:
+                type: string
+
+    DivisionPermissionsSuccess:
+      type: object
+      required: [success, data]
+      properties:
+        success:
+          type: boolean
+          example: true
+        data:
+          type: object
+          required: [division_id, permission_codes]
+          properties:
+            division_id:
               type: integer
               format: int32
             permission_codes:
