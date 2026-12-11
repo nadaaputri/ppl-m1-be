@@ -38,6 +38,8 @@ tags:
     description: Pengelolaan master division platform
   - name: Audit Logs
     description: Riwayat aktivitas M1 dengan lingkup platform atau partner
+  - name: Integrations
+    description: Endpoint yang dipanggil server modul lain dengan kunci layanan, bukan oleh browser
 
 security:
   - BearerAuth: []
@@ -896,6 +898,97 @@ paths:
         '500':
           $ref: '#/components/responses/InternalError'
 
+  /integrations/m3/partner-accounts/{user_id}:
+    put:
+      tags: [Integrations]
+      summary: Menghubungkan atau menangguhkan akun partner (dipanggil server M3)
+      description: |
+        Dipanggil server M3 setelah admin menyetujui, menangguhkan, atau mengaktifkan
+        kembali pendaftaran partner.
+
+        - `active`: peran akun menjadi `partner`, `partner_id` dan `unit_usaha_id` diisi.
+          Juga dipakai untuk memindahkan partner ke unit usaha lain.
+        - `suspended`: peran akun kembali menjadi `customer` dan lepas dari partner.
+          Akun tetap bisa login supaya partner bisa membaca alasan penangguhan di M3.
+        - Penolakan pendaftaran tidak perlu memanggil endpoint ini.
+
+        Aturan:
+        - `user_id` diambil M3 dari token M1 milik pendaftar, bukan dari isian form.
+        - Hanya akun `customer` atau `partner` yang aktif. Super admin dan akun staf ditolak.
+        - Satu partner untuk satu akun, dan satu akun untuk satu partner.
+        - Aman dipanggil berulang. Kalau akun sudah sesuai, `changed` bernilai `false`
+          dan tidak ada yang diubah. M3 sebaiknya memanggil endpoint ini lebih dulu,
+          lalu mengubah status pendaftaran hanya kalau panggilan berhasil.
+        - Perubahan dicatat di audit log sebagai `PARTNER_ACCOUNT_ACTIVATED` atau
+          `PARTNER_ACCOUNT_SUSPENDED`, dengan pelaku `Layanan M3`.
+        - Di M1 perubahan langsung berlaku. Modul lain melihatnya setelah partner login ulang.
+      operationId: setPartnerAccount
+      security:
+        - ServiceKey: []
+      parameters:
+        - name: user_id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int32
+            minimum: 1
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PartnerAccountRequest'
+            examples:
+              approve:
+                value:
+                  partner_id: 15
+                  unit_usaha_id: 3
+                  status: active
+              suspend:
+                value:
+                  partner_id: 15
+                  status: suspended
+      responses:
+        '200':
+          description: Akun sudah sesuai status yang diminta
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PartnerAccountSuccess'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          description: Kunci layanan tidak dikirim atau salah (SERVICE_KEY_INVALID)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          $ref: '#/components/responses/UserNotFound'
+        '409':
+          description: |
+            ACCOUNT_NOT_ELIGIBLE (akun nonaktif, super admin, atau akun staf) atau
+            PARTNER_ALREADY_LINKED (akun atau partner sudah terhubung ke pihak lain)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Isian tidak valid, mis. unit_usaha_id kosong saat status active
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationErrorResponse'
+        '503':
+          description: M3_SERVICE_KEY belum diisi di server M1 (INTEGRATION_DISABLED)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
   /permissions:
     get:
       tags: [Permissions]
@@ -1143,7 +1236,9 @@ paths:
     post:
       tags: [Permission Registry]
       summary: Mendaftarkan domain bisnis
-      description: Super admin untuk modul apa pun, admin modul hanya untuk modulnya sendiri. Domain langsung aktif.
+      description: |
+        Super admin untuk modul apa pun, admin modul hanya untuk modulnya sendiri. Domain langsung aktif.
+        Satu modul hanya boleh memiliki satu domain; pendaftaran domain kedua ditolak (422, field `module`).
       operationId: createRegistryDomain
       security:
         - BearerAuth: []
@@ -1232,8 +1327,10 @@ paths:
       tags: [Permission Registry]
       summary: Mendaftarkan satu atau banyak hak akses
       description: |
-        Atomik: satu entri gagal berarti seluruh payload ditolak. Aksi standar atau kustom
-        yang disetujui menghasilkan status approved; aksi kustom baru/menunggu berstatus pending.
+        Atomik: satu entri gagal berarti seluruh payload ditolak. Entri dari super admin dengan
+        aksi standar atau kustom yang disetujui langsung approved. Entri dari admin modul selalu
+        pending dan harus disetujui super admin lewat /permissions/{slug}/approve. Aksi kustom
+        baru ikut diajukan dengan status pending.
         Admin modul hanya boleh mengirim atas nama modulnya. Maksimal 200 entri.
       operationId: registerPermissions
       security:
@@ -1350,7 +1447,7 @@ paths:
     post:
       tags: [Permission Registry]
       summary: Menyetujui aksi kustom
-      description: Khusus super admin. Hak akses yang menunggu aksi ini ikut menjadi approved.
+      description: Khusus super admin. Hak akses yang memakai aksi ini tetap pending sampai disetujui sendiri-sendiri.
       operationId: approveRegistryAction
       security:
         - BearerAuth: []
@@ -1372,7 +1469,7 @@ paths:
     post:
       tags: [Permission Registry]
       summary: Menolak aksi kustom
-      description: Khusus super admin. Hak akses yang menunggu aksi ini ikut menjadi rejected. Final.
+      description: Khusus super admin. Hak akses pending yang memakai aksi ini ikut menjadi rejected. Final.
       operationId: rejectRegistryAction
       security:
         - BearerAuth: []
@@ -1390,6 +1487,54 @@ paths:
         '409':
           description: ACTION_ALREADY_REVIEWED, aksi sudah ditinjau
 
+  /permission-registry/permissions/{slug}/approve:
+    post:
+      tags: [Permission Registry]
+      summary: Menyetujui hak akses yang diajukan
+      description: |
+        Khusus super admin. Hanya hak akses berstatus pending. Aksi kustom yang dipakai harus
+        sudah approved. Setelah approved, hak akses bisa dipasang ke role atau divisi.
+      operationId: approveRegistryPermission
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: slug, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: Berhasil
+        '401':
+          description: Token tidak valid
+        '403':
+          description: Bukan super admin
+        '404':
+          description: Hak akses tidak ditemukan
+        '409':
+          description: PERMISSION_ALREADY_REVIEWED (sudah ditinjau) atau ACTION_NOT_APPROVED (aksi kustom belum disetujui)
+
+  /permission-registry/permissions/{slug}/reject:
+    post:
+      tags: [Permission Registry]
+      summary: Menolak hak akses yang diajukan
+      description: |
+        Khusus super admin. Hanya hak akses berstatus pending. Hak akses yang ditolak boleh
+        dihapus lalu diajukan ulang.
+      operationId: rejectRegistryPermission
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: slug, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: Berhasil
+        '401':
+          description: Token tidak valid
+        '403':
+          description: Bukan super admin
+        '404':
+          description: Hak akses tidak ditemukan
+        '409':
+          description: PERMISSION_ALREADY_REVIEWED, hak akses sudah ditinjau
+
 components:
   securitySchemes:
     BearerAuth:
@@ -1397,6 +1542,11 @@ components:
       scheme: bearer
       bearerFormat: JWT
       description: JWT HS256 yang diterbitkan oleh endpoint login M1.
+    ServiceKey:
+      type: apiKey
+      in: header
+      name: X-Service-Key
+      description: Kunci layanan milik server modul lain (M3_SERVICE_KEY). Jangan dipakai di frontend.
 
   parameters:
     Page:
@@ -1822,6 +1972,53 @@ components:
               type: array
               items:
                 type: string
+
+    PartnerAccountRequest:
+      type: object
+      required: [partner_id, status]
+      properties:
+        partner_id:
+          type: integer
+          format: int32
+          minimum: 1
+          description: ID pendaftaran partner di database M3
+        unit_usaha_id:
+          type: integer
+          format: int32
+          minimum: 1
+          description: ID unit usaha dari M2. Wajib saat status active.
+        status:
+          type: string
+          enum: [active, suspended]
+
+    PartnerAccountSuccess:
+      type: object
+      required: [success, data]
+      properties:
+        success:
+          type: boolean
+          example: true
+        data:
+          type: object
+          required: [user_id, role, partner_id, unit_usaha_id, changed]
+          properties:
+            user_id:
+              type: integer
+              format: int32
+            role:
+              type: string
+              example: partner
+            partner_id:
+              type: integer
+              format: int32
+              nullable: true
+            unit_usaha_id:
+              type: integer
+              format: int32
+              nullable: true
+            changed:
+              type: boolean
+              description: false kalau akun sudah dalam keadaan yang diminta
 
     DivisionPermissionsSuccess:
       type: object

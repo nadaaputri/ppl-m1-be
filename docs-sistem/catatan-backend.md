@@ -68,11 +68,14 @@ Super admin                          Admin modul                         Super a
                                         (langsung AKTIF bila valid)
                                      5. Daftarkan hak akses
                                         (form satuan / impor JSON)
-                                        - aksi standar  → APPROVED
-                                        - aksi kustom   → PENDING
+                                        - admin modul   → selalu PENDING
+                                        - super admin   → APPROVED
+                                          (PENDING bila aksi kustom
+                                          belum disetujui)
                                                                          6. Tinjau aksi kustom
-                                                                            approve → hak akses ikut APPROVED
-                                                                            reject  → hak akses ikut REJECTED
+                                                                            reject  → hak akses pending ikut REJECTED
+                                                                         6b. Tinjau hak akses PENDING
+                                                                            approve / reject per slug
                                                                          7. Pasang hak akses APPROVED
                                                                             ke peran (/roles)
                                                                          8. Pengguna dengan peran itu
@@ -82,8 +85,9 @@ Super admin                          Admin modul                         Super a
 ### 2.3 Keputusan desain yang sudah disepakati tim (MVP)
 
 1. **Domain dibuat sendiri oleh modul** (kontrak v1.2 Bagian 3); lima domain v1.1 kini hanya domain referensi. Domain **langsung aktif** bila lolos validasi. Super admin bisa **menangguhkan** domain.
-2. **Satu modul boleh punya banyak domain**, tapi **satu domain hanya dimiliki satu modul**.
+2. **Satu modul hanya punya satu domain**, dan **satu domain hanya dimiliki satu modul** (revisi 11 Desember 2026; sebelumnya satu modul boleh banyak domain).
 3. **Aksi:** 25 aksi standar kontrak (Bagian 2.5) langsung boleh dipakai. **Aksi kustom** harus disetujui super admin dulu; selama menunggu, hak akses yang memakainya berstatus `pending`.
+   - **Revisi 11 Desember 2026:** hak akses yang diajukan **admin modul selalu `pending`** dan disetujui/ditolak **super admin** lewat `POST /permissions/{slug}/approve|reject`. Pendaftaran oleh super admin langsung `approved` bila aksinya standar atau kustom `approved`. Menyetujui aksi kustom **tidak** ikut menyetujui hak akses; menolaknya ikut menolak hak akses `pending` yang memakainya. Hak akses `rejected` boleh dihapus lalu diajukan ulang.
 4. **Hanya hak akses berstatus `approved`** yang boleh dipasang ke peran dan masuk JWT.
 5. **Slug tidak bisa diubah** setelah terdaftar (identitas global, kontrak Bagian 4.5). Yang bisa diubah hanya `name` dan `description`.
 6. **Registrasi bersifat atomik:** satu entri gagal berarti seluruh payload ditolak (kontrak Bagian 5.3, "dikembalikan untuk diperbaiki").
@@ -323,7 +327,7 @@ Untuk modul pengaju `M` dan setiap entri:
 3. Field `domain` sama dengan segmen 1 slug.
 4. Domain terdaftar, berstatus `active`, dan **dimiliki modul `M`**.
 5. Aksi (segmen 3):
-   - aksi standar atau kustom `approved` → entri berstatus **`approved`**;
+   - aksi standar atau kustom `approved` → entri berstatus **`approved`** bila pengirimnya super admin, **`pending`** bila admin modul;
    - sinonim → **tolak**;
    - kustom `rejected` → **tolak**;
    - kustom `pending` → entri berstatus **`pending`**;
@@ -350,6 +354,7 @@ Penyembunyian tombol di frontend **hanya tampilan**. Backend **wajib** menegakka
 | `PATCH /domains/{code}/status` | ✅ | ❌ 403 | 403 |
 | `POST /actions` | ✅ modul apa pun | ✅ hanya bila `module = M` | 403 |
 | `POST /actions/{code}/approve\|reject` | ✅ | ❌ 403 | 403 |
+| `POST /permissions/{slug}/approve\|reject` | ✅ | ❌ 403 | 403 |
 | `POST` / `PATCH /modules` | ✅ | ❌ 403 | 403 |
 
 Pesan 403 untuk pelanggaran kepemilikan: *"Anda hanya boleh mengelola data modul {M}"*.

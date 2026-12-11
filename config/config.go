@@ -12,8 +12,9 @@ import (
 )
 
 const (
-	minJWTSecretBytes = 32
-	sharedJWTLifetime = 8 * time.Hour
+	minJWTSecretBytes  = 32
+	minServiceKeyBytes = 32
+	sharedJWTLifetime  = 8 * time.Hour
 )
 
 type Config struct {
@@ -29,6 +30,9 @@ type Config struct {
 	JWTExpiresIn       time.Duration
 	CORSAllowedOrigins []string
 	TrustedProxies     []string
+	// M3ServiceKey dipakai server M3 untuk memanggil endpoint integrasi.
+	// Kosong berarti integrasi M3 dimatikan.
+	M3ServiceKey string
 }
 
 func Load() (Config, error) {
@@ -44,6 +48,9 @@ func Load() (Config, error) {
 	}
 	loadCORS(&cfg)
 	if err := loadProxies(&cfg); err != nil {
+		return Config{}, err
+	}
+	if err := loadServiceKeys(&cfg); err != nil {
 		return Config{}, err
 	}
 	return cfg, nil
@@ -115,6 +122,14 @@ func loadProxies(cfg *Config) error {
 			return fmt.Errorf("TRUSTED_PROXIES tidak valid: %q", entry)
 		}
 		cfg.TrustedProxies = append(cfg.TrustedProxies, entry)
+	}
+	return nil
+}
+
+func loadServiceKeys(cfg *Config) error {
+	cfg.M3ServiceKey = strings.TrimSpace(os.Getenv("M3_SERVICE_KEY"))
+	if cfg.M3ServiceKey != "" && len(cfg.M3ServiceKey) < minServiceKeyBytes {
+		return fmt.Errorf("M3_SERVICE_KEY minimal %d byte", minServiceKeyBytes)
 	}
 	return nil
 }

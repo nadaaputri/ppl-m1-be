@@ -36,6 +36,8 @@ func Mount(
 	registry.PATCH("/modules/:code", super, handler.UpdateModule)
 	registry.POST("/actions/:code/approve", super, handler.ApproveAction)
 	registry.POST("/actions/:code/reject", super, handler.RejectAction)
+	registry.POST("/permissions/:slug/approve", super, handler.ApprovePermission)
+	registry.POST("/permissions/:slug/reject", super, handler.RejectPermission)
 }
 
 // Registry hanya untuk super admin dan admin modul. Sengaja tidak memakai

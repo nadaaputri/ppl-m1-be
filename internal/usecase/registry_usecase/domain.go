@@ -75,6 +75,9 @@ func (u *Usecase) validateDomain(ctx context.Context, in DomainInput) (string, s
 	if err := u.checkDomainCode(ctx, in.Code); err != nil {
 		return "", "", err
 	}
+	if err := u.checkModuleHasNoDomain(ctx, in.Module); err != nil {
+		return "", "", err
+	}
 	name, err := requiredText("name", "Nama domain", in.Name, MaxNameLength)
 	if err != nil {
 		return "", "", err
@@ -99,6 +102,23 @@ func (u *Usecase) checkDomainCode(ctx context.Context, code string) error {
 		return err
 	}
 	return &FieldError{"code", fmt.Sprintf("Domain %q sudah dimiliki modul %s", code, existing.Module)}
+}
+
+// Satu modul hanya boleh memiliki satu domain bisnis (keputusan tim, kontrak Bagian 3.1).
+// Domain yang ditangguhkan tetap dihitung, karena masih milik modul itu.
+func (u *Usecase) checkModuleHasNoDomain(ctx context.Context, module string) error {
+	rows, err := u.store.ListRegistryDomains(ctx, sql.NullString{})
+	if err != nil {
+		return err
+	}
+	for _, row := range rows {
+		if row.ModuleCode == module {
+			return &FieldError{"module", fmt.Sprintf(
+				"Modul %s sudah punya domain %q; satu modul hanya boleh memiliki satu domain bisnis",
+				module, row.Code)}
+		}
+	}
+	return nil
 }
 
 // domain mengambil satu domain. Kode kosong tidak boleh berarti "semua domain".

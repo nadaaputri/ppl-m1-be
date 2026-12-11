@@ -366,7 +366,8 @@ SELECT created.code
 FROM created
 CROSS JOIN (SELECT COUNT(*) FROM logged) AS audit_saved;
 
--- Hanya aksi yang masih pending yang bisa ditinjau; hak akses yang menunggunya ikut berubah.
+-- Hanya aksi yang masih pending yang bisa ditinjau. Kalau aksi ditolak, hak akses yang
+-- menunggunya ikut ditolak. Kalau disetujui, hak akses tetap menunggu persetujuannya sendiri.
 -- name: ReviewRegistryAction :one
 WITH reviewed AS (
     UPDATE permission_actions
@@ -382,6 +383,7 @@ affected AS (
         updated_at = NOW()
     FROM reviewed
     WHERE p.action_code = reviewed.code AND p.status = 'pending'
+      AND reviewed.status = 'rejected'
     RETURNING p.code
 ),
 logged AS (
@@ -396,6 +398,34 @@ logged AS (
             'status', reviewed.status,
             'permissions', COALESCE((SELECT jsonb_agg(a.code) FROM affected a), '[]'::jsonb)
         ),
+        sqlc.narg(ip_address)::varchar(45),
+        actor.name,
+        actor.email
+    FROM reviewed
+    LEFT JOIN users actor ON actor.id = sqlc.arg(actor_id)::int
+    RETURNING id
+)
+SELECT reviewed.code
+FROM reviewed
+CROSS JOIN (SELECT COUNT(*) FROM logged) AS audit_saved;
+
+-- Hanya hak akses yang masih pending yang bisa ditinjau (khusus super admin).
+-- name: ReviewRegistryPermission :one
+WITH reviewed AS (
+    UPDATE permissions
+    SET status = sqlc.arg(status)::"ReviewStatus",
+        updated_at = NOW()
+    WHERE code = sqlc.arg(code)::varchar(100) AND status = 'pending'
+    RETURNING code, module_code, status
+),
+logged AS (
+    INSERT INTO audit_logs (user_id, action, resource, old_value, new_value, ip_address, actor_name, actor_email)
+    SELECT
+        sqlc.arg(actor_id)::int,
+        'PERMISSION_REVIEWED',
+        'permissions',
+        jsonb_build_object('slug', reviewed.code, 'status', 'pending'),
+        jsonb_build_object('slug', reviewed.code, 'module', reviewed.module_code, 'status', reviewed.status),
         sqlc.narg(ip_address)::varchar(45),
         actor.name,
         actor.email

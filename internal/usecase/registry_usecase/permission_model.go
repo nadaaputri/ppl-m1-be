@@ -2,6 +2,7 @@ package registry_usecase
 
 import (
 	"errors"
+	"fmt"
 	"time"
 )
 
@@ -38,7 +39,19 @@ type RegisterInput struct {
 	Permissions []PermissionEntry
 }
 
-var ErrPermissionNotFound = errors.New("hak akses tidak ditemukan")
+var (
+	ErrPermissionNotFound = errors.New("hak akses tidak ditemukan")
+	ErrPermissionReviewed = errors.New("hak akses sudah ditinjau")
+)
+
+// ActionNotApprovedError: hak akses tidak bisa disetujui sebelum aksi kustomnya disetujui.
+type ActionNotApprovedError struct {
+	Action string
+}
+
+func (e *ActionNotApprovedError) Error() string {
+	return fmt.Sprintf("Aksi kustom %q belum disetujui; setujui aksinya dulu di tab Aksi", e.Action)
+}
 
 // PayloadError memuat galat registrasi per field. Conflict bila ada slug yang sudah terdaftar.
 type PayloadError struct {

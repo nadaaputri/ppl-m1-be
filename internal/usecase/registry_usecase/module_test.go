@@ -24,9 +24,18 @@ func (s *registryStub) ListRegistryModules(
 }
 
 func (s *registryStub) ListRegistryDomains(
-	context.Context, sql.NullString,
+	_ context.Context, code sql.NullString,
 ) ([]sqlc.ListRegistryDomainsRow, error) {
-	return s.domains, nil
+	if !code.Valid {
+		return s.domains, nil
+	}
+	var rows []sqlc.ListRegistryDomainsRow
+	for _, row := range s.domains {
+		if row.Code == code.String {
+			rows = append(rows, row)
+		}
+	}
+	return rows, nil
 }
 
 func (s *registryStub) GetModuleAdminCandidate(
@@ -106,6 +115,16 @@ func TestCreateDomainMenolakModulDanKodeTidakValid(t *testing.T) {
 			DomainInput{Module: "sales-management", Code: code, Name: "X"})
 		assertFieldError(t, err, "code")
 	}
+}
+
+func TestCreateDomainMenolakDomainKeduaDalamSatuModul(t *testing.T) {
+	stub := &registryStub{
+		modules: []sqlc.ListRegistryModulesRow{{Code: "sales-management"}},
+		domains: []sqlc.ListRegistryDomainsRow{{Code: "billing", ModuleCode: "sales-management"}},
+	}
+	_, err := New(stub).CreateDomain(context.Background(), Actor{IsSuperAdmin: true},
+		DomainInput{Module: "sales-management", Code: "logistics", Name: "Logistik"})
+	assertFieldError(t, err, "module")
 }
 
 func TestSetDomainStatusMenolakStatusLain(t *testing.T) {

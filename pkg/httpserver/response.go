@@ -29,6 +29,12 @@ const (
 	CodePermissionConflict    = "PERMISSION_CONFLICT"
 	CodePermissionInUse       = "PERMISSION_IN_USE"
 	CodeActionReviewed        = "ACTION_ALREADY_REVIEWED"
+	CodePermissionReviewed    = "PERMISSION_ALREADY_REVIEWED"
+	CodeActionNotApproved     = "ACTION_NOT_APPROVED"
+	CodeServiceKeyInvalid     = "SERVICE_KEY_INVALID"
+	CodeIntegrationDisabled   = "INTEGRATION_DISABLED"
+	CodeAccountNotEligible    = "ACCOUNT_NOT_ELIGIBLE"
+	CodePartnerAlreadyLinked  = "PARTNER_ALREADY_LINKED"
 )
 
 func Success(c *gin.Context, status int, data any) {

@@ -30,6 +30,7 @@ type registryStore interface {
 
 	CreateRegistryAction(context.Context, sqlc.CreateRegistryActionParams) (string, error)
 	ReviewRegistryAction(context.Context, sqlc.ReviewRegistryActionParams) (string, error)
+	ReviewRegistryPermission(context.Context, sqlc.ReviewRegistryPermissionParams) (string, error)
 }
 
 type Usecase struct {

@@ -83,8 +83,9 @@ func existingActionMessage(a sqlc.ListCustomActionsRow) string {
 	return fmt.Sprintf("Aksi %q sudah diusulkan modul %s dan menunggu persetujuan", a.Code, a.ModuleCode)
 }
 
-// ReviewAction menyetujui atau menolak aksi kustom (khusus super admin). Semua hak
-// akses yang menunggu aksi tersebut ikut berubah status.
+// ReviewAction menyetujui atau menolak aksi kustom (khusus super admin). Kalau ditolak,
+// hak akses yang menunggu aksi tersebut ikut ditolak. Kalau disetujui, hak akses itu
+// tetap menunggu dan disetujui satu per satu lewat ReviewPermission.
 func (u *Usecase) ReviewAction(ctx context.Context, actor Actor, code string, approve bool) error {
 	status := sqlc.ReviewStatusRejected
 	if approve {

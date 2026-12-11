@@ -145,3 +145,49 @@ func toPermission(row sqlc.ListRegistryPermissionsRow) Permission {
 		RoleCount: row.RoleCount, CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt,
 	}
 }
+
+// ReviewPermission menyetujui atau menolak hak akses yang diajukan admin modul
+// (khusus super admin, dijaga di route). Hak akses hanya bisa disetujui bila aksinya
+// standar atau aksi kustom yang sudah disetujui. Keputusan bersifat final; hak akses
+// yang ditolak bisa dihapus lalu diajukan ulang.
+func (u *Usecase) ReviewPermission(ctx context.Context, actor Actor, slug string, approve bool) error {
+	row, err := u.findPermission(ctx, slug)
+	if err != nil {
+		return err
+	}
+	if row.Status != sqlc.ReviewStatusPending {
+		return ErrPermissionReviewed
+	}
+	status := sqlc.ReviewStatusRejected
+	if approve {
+		if err := u.checkActionApproved(ctx, slug); err != nil {
+			return err
+		}
+		status = sqlc.ReviewStatusApproved
+	}
+	_, err = u.store.ReviewRegistryPermission(ctx, sqlc.ReviewRegistryPermissionParams{
+		Code: slug, Status: status, ActorID: actor.UserID, IpAddress: utils.NullText(actor.IP),
+	})
+	if errors.Is(err, sql.ErrNoRows) {
+		// Ditinjau orang lain di antara pengecekan dan penyimpanan.
+		return ErrPermissionReviewed
+	}
+	return err
+}
+
+func (u *Usecase) checkActionApproved(ctx context.Context, slug string) error {
+	parsed, problems := ParseSlug(slug)
+	if len(problems) > 0 || IsStandardAction(parsed.Action) {
+		return nil
+	}
+	actions, err := u.store.ListCustomActions(ctx)
+	if err != nil {
+		return err
+	}
+	for _, a := range actions {
+		if a.Code == parsed.Action && a.Status == sqlc.ReviewStatusApproved {
+			return nil
+		}
+	}
+	return &ActionNotApprovedError{Action: parsed.Action}
+}

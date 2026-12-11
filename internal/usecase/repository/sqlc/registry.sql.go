@@ -681,6 +681,7 @@ affected AS (
         updated_at = NOW()
     FROM reviewed
     WHERE p.action_code = reviewed.code AND p.status = 'pending'
+      AND reviewed.status = 'rejected'
     RETURNING p.code
 ),
 logged AS (
@@ -714,12 +715,61 @@ type ReviewRegistryActionParams struct {
 	IpAddress sql.NullString
 }
 
-// Hanya aksi yang masih pending yang bisa ditinjau; hak akses yang menunggunya ikut berubah.
+// Hanya aksi yang masih pending yang bisa ditinjau. Kalau aksi ditolak, hak akses yang
+// menunggunya ikut ditolak. Kalau disetujui, hak akses tetap menunggu persetujuannya sendiri.
 func (q *Queries) ReviewRegistryAction(ctx context.Context, arg ReviewRegistryActionParams) (string, error) {
 	row := q.db.QueryRowContext(ctx, reviewRegistryAction,
 		arg.Status,
 		arg.ActorID,
 		arg.Code,
+		arg.IpAddress,
+	)
+	var code string
+	err := row.Scan(&code)
+	return code, err
+}
+
+const reviewRegistryPermission = `-- name: ReviewRegistryPermission :one
+WITH reviewed AS (
+    UPDATE permissions
+    SET status = $1::"ReviewStatus",
+        updated_at = NOW()
+    WHERE code = $2::varchar(100) AND status = 'pending'
+    RETURNING code, module_code, status
+),
+logged AS (
+    INSERT INTO audit_logs (user_id, action, resource, old_value, new_value, ip_address, actor_name, actor_email)
+    SELECT
+        $3::int,
+        'PERMISSION_REVIEWED',
+        'permissions',
+        jsonb_build_object('slug', reviewed.code, 'status', 'pending'),
+        jsonb_build_object('slug', reviewed.code, 'module', reviewed.module_code, 'status', reviewed.status),
+        $4::varchar(45),
+        actor.name,
+        actor.email
+    FROM reviewed
+    LEFT JOIN users actor ON actor.id = $3::int
+    RETURNING id
+)
+SELECT reviewed.code
+FROM reviewed
+CROSS JOIN (SELECT COUNT(*) FROM logged) AS audit_saved
+`
+
+type ReviewRegistryPermissionParams struct {
+	Status    ReviewStatus
+	Code      string
+	ActorID   int32
+	IpAddress sql.NullString
+}
+
+// Hanya hak akses yang masih pending yang bisa ditinjau (khusus super admin).
+func (q *Queries) ReviewRegistryPermission(ctx context.Context, arg ReviewRegistryPermissionParams) (string, error) {
+	row := q.db.QueryRowContext(ctx, reviewRegistryPermission,
+		arg.Status,
+		arg.Code,
+		arg.ActorID,
 		arg.IpAddress,
 	)
 	var code string

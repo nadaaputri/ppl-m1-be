@@ -87,7 +87,7 @@ func TestPlanRegistration(t *testing.T) {
 		"logistics.shipment.scan",     // kustom menunggu
 		"logistics.shipment.track",    // kustom baru
 		"logistics.parcel.track",      // aksi baru yang sama, diajukan sekali
-	), testState())
+	), testState(), true)
 
 	want := []string{"approved", "approved", "pending", "pending", "pending"}
 	for i, p := range permissions {
@@ -97,6 +97,22 @@ func TestPlanRegistration(t *testing.T) {
 	}
 	if len(actions) != 1 || actions[0].Code != "track" || actions[0].Description != defaultActionDescription {
 		t.Fatalf("aksi baru tidak sesuai: %+v", actions)
+	}
+}
+
+func TestPlanRegistrationAdminModulSelaluMenunggu(t *testing.T) {
+	permissions, actions := planRegistration(payload(
+		"logistics.shipment.create",   // standar
+		"logistics.shipment.dispatch", // kustom disetujui
+		"logistics.shipment.track",    // kustom baru
+	), testState(), false)
+	for _, p := range permissions {
+		if p.Status != "pending" {
+			t.Fatalf("%s berstatus %s, ajuan admin modul harus pending", p.Code, p.Status)
+		}
+	}
+	if len(actions) != 1 || actions[0].Code != "track" {
+		t.Fatalf("aksi baru tetap harus diajukan: %+v", actions)
 	}
 }
 

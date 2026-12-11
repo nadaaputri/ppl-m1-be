@@ -54,7 +54,8 @@ func (u *Usecase) Register(ctx context.Context, actor Actor, in RegisterInput) (
 	if err := validateEntries(in, state); err != nil {
 		return nil, err
 	}
-	permissions, actions := planRegistration(in, state)
+	// Hanya super admin yang hak aksesnya langsung disetujui; ajuan admin modul menunggu.
+	permissions, actions := planRegistration(in, state, actor.IsSuperAdmin)
 	if err := u.saveRegistration(ctx, actor, in.Module, permissions, actions); err != nil {
 		return nil, err
 	}
@@ -156,8 +157,10 @@ func registryProblems(entry PermissionEntry, module string, state registryState)
 }
 
 // planRegistration menentukan status tiap hak akses dan aksi kustom baru yang perlu diajukan.
+// Hak akses langsung disetujui hanya bila autoApprove (pendaftar super admin) dan aksinya
+// sudah boleh dipakai. Selain itu berstatus pending sampai disetujui super admin.
 // Hanya dipanggil setelah validateEntries lolos.
-func planRegistration(in RegisterInput, state registryState) ([]permissionRow, []actionRow) {
+func planRegistration(in RegisterInput, state registryState, autoApprove bool) ([]permissionRow, []actionRow) {
 	permissions := make([]permissionRow, 0, len(in.Permissions))
 	actions := []actionRow{}
 	proposed := map[string]bool{}
@@ -165,9 +168,10 @@ func planRegistration(in RegisterInput, state registryState) ([]permissionRow, [
 		slug, _ := ParseSlug(entry.Slug)
 		status := sqlc.ReviewStatusPending
 		custom, known := state.actions[slug.Action]
-		if IsStandardAction(slug.Action) || custom == sqlc.ReviewStatusApproved {
+		actionReady := IsStandardAction(slug.Action) || custom == sqlc.ReviewStatusApproved
+		if actionReady && autoApprove {
 			status = sqlc.ReviewStatusApproved
-		} else if !known && !proposed[slug.Action] {
+		} else if !actionReady && !known && !proposed[slug.Action] {
 			proposed[slug.Action] = true
 			description := strings.TrimSpace(entry.ActionDescription)
 			if description == "" {

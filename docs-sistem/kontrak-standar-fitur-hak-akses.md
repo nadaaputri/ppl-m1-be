@@ -189,7 +189,7 @@ Bila tidak ada aksi standar yang setara, modul boleh **mengusulkan aksi kustom**
 - Diusulkan lewat tab **Aksi → Usulkan aksi**, lewat opsi **"Usulkan aksi baru"** saat menambah hak akses, atau lewat impor JSON dengan field `action_description`.
 - Wajib menyertakan **arti aksi** untuk ditinjau super admin.
 - Selama belum disetujui, aksi berstatus **menunggu**, dan hak akses yang memakainya juga **menunggu** (belum bisa dipasang ke peran dan tidak masuk JWT).
-- **Disetujui:** aksi bisa dipakai semua modul, dan hak akses yang menunggu ikut disetujui.
+- **Disetujui:** aksi bisa dipakai semua modul. Hak akses yang memakainya **tetap menunggu** sampai disetujui super admin satu per satu ([Bagian 4.3](#43-status)).
 - **Ditolak:** hak akses yang memakainya ikut ditolak, dan kode aksi itu tidak dapat diusulkan ulang.
 - Usulan ditolak otomatis bila berupa sinonim (2.5.2), sudah ada (standar maupun kustom), atau tidak memenuhi pola kode (2.3).
 
@@ -201,7 +201,7 @@ Bila tidak ada aksi standar yang setara, modul boleh **mengusulkan aksi kustom**
 
 Pada v1.1 domain berupa lima nama tetap. Mulai v1.2, **setiap modul mendaftarkan sendiri domain bisnisnya** di Katalog Hak Akses, karena M1 tidak dapat mengetahui lebih dahulu fungsi bisnis seluruh modul.
 
-- **Satu modul boleh memiliki beberapa domain.** Satu domain hanya dimiliki **satu** modul.
+- **Satu modul hanya memiliki satu domain**, dan satu domain hanya dimiliki **satu** modul. Pendaftaran domain kedua untuk modul yang sama ditolak. Pilih nama domain yang mencakup seluruh fungsi bisnis modul (lihat domain referensi di 3.2).
 - Domain **langsung aktif** bila lolos validasi (3.3).
 - **Super admin dapat menangguhkan** domain yang melanggar kontrak. Domain yang ditangguhkan tidak dapat dipakai untuk mendaftarkan hak akses baru; hak akses yang sudah ada tidak berubah.
 - Pilih nama berdasarkan **fungsi bisnis** hak akses, bukan nama modul atau struktur repositori.
@@ -322,7 +322,7 @@ Contoh di bawah adalah **pola penamaan**. Daftarkan hanya hak akses yang benar-b
 
 | Peran | Wewenang di Katalog Hak Akses |
 |---|---|
-| **Super admin M1** | Membuat **modul pengaju** dan menunjuk admin modulnya. Melihat dan mengelola seluruh data. Menangguhkan/mengaktifkan domain. Menyetujui/menolak aksi kustom. Memasang hak akses yang disetujui ke peran. |
+| **Super admin M1** | Membuat **modul pengaju** dan menunjuk admin modulnya. Melihat dan mengelola seluruh data. Menangguhkan/mengaktifkan domain. Menyetujui/menolak aksi kustom **dan hak akses yang diajukan admin modul**. Hak akses yang ia daftarkan sendiri langsung disetujui. Memasang hak akses yang disetujui ke peran. |
 | **Admin modul** | Akun yang ditunjuk super admin untuk satu modul. Hanya dapat membuka Katalog Hak Akses. Mendaftarkan domain, aksi kustom, dan hak akses **untuk modulnya sendiri**. Dapat **melihat** seluruh katalog agar memakai ulang slug yang sudah ada, tetapi hanya dapat mengubah/menghapus milik modulnya. |
 
 ### 4.2 Alur
@@ -333,8 +333,9 @@ Contoh di bawah adalah **pola penamaan**. Daftarkan hanya hak akses yang benar-b
 4. **Admin modul** mendaftarkan domain bisnis modulnya (tab Domain, atau tombol "+ Domain baru" di form hak akses).
 5. **Admin modul** mendaftarkan hak akses, satu per satu lewat form atau sekaligus lewat **impor JSON** ([Bagian 5](#5-format-json-dan-ketentuan-validasi-registrasi)).
 6. **Super admin** meninjau aksi kustom yang diusulkan (tab Aksi).
-7. **Super admin** memasang hak akses yang **disetujui** ke peran (menu Peran & hak akses).
-8. Pengguna dengan peran tersebut menerima slug-nya di klaim `permissions` JWT ([Bagian 7](#7-integrasi-lintas-modul-kontrak-jwt)).
+7. **Super admin** meninjau hak akses yang diajukan (tab Hak akses, baris berstatus Menunggu): setujui atau tolak.
+8. **Super admin** memasang hak akses yang **disetujui** ke peran (menu Peran & hak akses).
+9. Pengguna dengan peran tersebut menerima slug-nya di klaim `permissions` JWT ([Bagian 7](#7-integrasi-lintas-modul-kontrak-jwt)).
 
 Perubahan akses (penunjukan admin modul, penetapan izin peran, persetujuan aksi) berlaku **setelah pengguna login ulang**, karena hak akses dibawa di dalam token.
 
@@ -345,9 +346,9 @@ Perubahan akses (penunjukan admin modul, penetapan izin peran, persetujuan aksi)
 | Domain | **Aktif** | Dapat dipakai modul pemilik untuk mendaftarkan hak akses. |
 | | **Ditangguhkan** | Tidak dapat dipakai untuk hak akses baru; hak akses yang ada tetap berlaku. |
 | Aksi kustom | **Menunggu** → **Disetujui** / **Ditolak** | Ditinjau super admin. Ditolak bersifat final. |
-| Hak akses | **Disetujui** | Aksinya standar atau kustom yang disetujui. Dapat dipasang ke peran dan masuk JWT. |
-| | **Menunggu** | Aksinya kustom yang belum disetujui. Belum dapat dipakai. |
-| | **Ditolak** | Aksinya ditolak. Hapus lalu daftarkan ulang dengan aksi lain. |
+| Hak akses | **Menunggu** → **Disetujui** / **Ditolak** | Semua pengajuan admin modul berstatus Menunggu sampai ditinjau super admin. Hak akses yang didaftarkan super admin dengan aksi standar atau kustom yang disetujui langsung Disetujui. Hak akses dengan aksi kustom yang belum disetujui baru bisa disetujui setelah aksinya disetujui. |
+| | **Disetujui** | Dapat dipasang ke peran/divisi dan masuk JWT. |
+| | **Ditolak** | Ditolak super admin, atau aksinya ditolak. Boleh dihapus lalu diajukan ulang. |
 
 **Hanya hak akses berstatus Disetujui** yang boleh dipasang ke peran, dikirim di JWT, dan dipakai sebagai dasar pengecekan akses.
 
@@ -376,7 +377,7 @@ Perubahan akses (penunjukan admin modul, penetapan izin peran, persetujuan aksi)
 
 ### 5.2 Contoh payload
 
-Satu modul boleh mendaftarkan hak akses dari **beberapa domain miliknya** dalam satu payload:
+Satu payload berisi hak akses modul pengaju, semuanya di domain milik modul itu:
 
 ```json
 {
@@ -403,16 +404,16 @@ Satu modul boleh mendaftarkan hak akses dari **beberapa domain miliknya** dalam 
       "action_description": "Memberangkatkan barang ke pihak pengirim"
     },
     {
-      "slug": "inventory.stock.export",
+      "slug": "logistics.stock.export",
       "name": "Export Stock",
       "description": "Mengekspor data stok gudang",
-      "domain": "inventory"
+      "domain": "logistics"
     }
   ]
 }
 ```
 
-Pada contoh ini modul `logistics-management` memiliki domain `logistics` dan `inventory`. Entri `dispatch` adalah aksi kustom baru, sehingga hak akses itu berstatus **menunggu**.
+Pada contoh ini modul `logistics-management` memiliki domain `logistics`. Stok gudang dicatat sebagai entitas `stock` di domain yang sama, bukan domain baru. Entri `dispatch` adalah aksi kustom baru, sehingga hak akses itu berstatus **menunggu**.
 
 ### 5.3 Ketentuan validasi registrasi
 
@@ -423,7 +424,7 @@ Pada contoh ini modul `logistics-management` memiliki domain `logistics` dan `in
 | 3 | Konsistensi domain | Field `domain` sama dengan segmen pertama slug. |
 | 4 | Domain terdaftar | Domain ada di registry dan berstatus aktif. |
 | 5 | Kepemilikan | Domain **dimiliki modul pengaju**; admin modul hanya mengirim atas nama modulnya. |
-| 6 | Aksi | Aksi standar atau kustom yang disetujui → disetujui. Kustom menunggu/baru → menunggu. Sinonim atau kustom ditolak → **ditolak**. |
+| 6 | Aksi | Pengajuan admin modul → menunggu. Pendaftaran super admin dengan aksi standar atau kustom yang disetujui → disetujui. Kustom menunggu/baru → menunggu. Sinonim atau kustom ditolak → **ditolak**. |
 | 7 | Duplikasi | Slug belum terdaftar dan tidak berulang dalam payload. |
 | 8 | Entitas | Nama entitas merepresentasikan objek bisnis yang benar (diperiksa saat peninjauan). |
 
@@ -667,6 +668,8 @@ Satu standar penamaan, kepemilikan domain yang jelas, pendaftaran mandiri, dan p
 
 | Bagian | Perubahan |
 |---|---|
+| 2.5, 4.1–4.3, 5.3 | **Revisi 11 Desember 2026:** hak akses yang diajukan admin modul tidak lagi otomatis disetujui; super admin harus menyetujui atau menolaknya. Pendaftaran oleh super admin tetap langsung disetujui. Menyetujui aksi kustom tidak lagi ikut menyetujui hak akses yang memakainya. |
+| 3.1, 5.2 | **Revisi 11 Desember 2026 (keputusan tim):** satu modul hanya memiliki satu domain. Contoh payload multi-domain diganti contoh satu domain. |
 | 1.3 | Menambah prinsip kepemilikan domain dan pendaftaran mandiri dengan pengawasan terpusat. |
 | 2.3 | Menambah aturan kode domain/aksi kustom/modul: pola `^[a-z0-9]+(-[a-z0-9]+)*$`, maks. 30 karakter. Regex slug tidak berubah. |
 | 2.4 | Menambah contoh sinonim aksi dan slug dengan domain hasil pendaftaran. |

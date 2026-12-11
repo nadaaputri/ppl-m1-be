@@ -38,11 +38,16 @@ const PERMISSIONS = [
   { code: "iam.permission.manage", name: "Manage Permission Registry", description: "Mengelola modul pengaju, domain, dan persetujuan aksi kustom" },
 ];
 
-// Izin per peran bawaan platform. Kunci = roles.code.
-// Seed ini hanya menambah; izin yang dihapus dari daftar tidak otomatis dicabut dari database.
+// Izin M1 (iam.*) per peran bawaan platform. Kunci = roles.code.
+// Izin iam.* pada peran ini disamakan persis dengan daftar di bawah: yang tidak ada di daftar
+// dicabut. Izin modul lain (mis. billing.*) yang dipasang lewat aplikasi tidak disentuh.
 // iam.permission.* tidak diberikan ke peran: hak itu melekat pada super admin dan admin modul.
+//
+// Partner adalah penjual yang mendaftar lewat M3 dan memilih satu unit usaha. Ia tidak
+// mengelola akun, peran, atau divisi; cukup melihat audit log miliknya sendiri.
+// Izin berjualan didaftarkan M4 lewat Katalog Hak Akses lalu dipasang super admin.
 const ROLE_GRANTS: Record<string, string[]> = {
-  partner: PERMISSIONS.map((p) => p.code).filter((c) => !c.startsWith("iam.permission.")),
+  partner: ["iam.audit-log.view"],
 };
 
 async function main() {
@@ -129,6 +134,9 @@ async function main() {
     }
     const role = await prisma.role.findUniqueOrThrow({
       where: { code: roleCode },
+    });
+    await prisma.rolePermission.deleteMany({
+      where: { roleId: role.id, permissionCode: { startsWith: "iam.", notIn: codes } },
     });
     await prisma.rolePermission.createMany({
       data: codes.map((c) => ({ roleId: role.id, permissionCode: c })),

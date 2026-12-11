@@ -33,3 +33,28 @@ func TestLoadJWTRejectsShortSecret(t *testing.T) {
 		t.Fatal("secret kurang dari 32 byte seharusnya ditolak")
 	}
 }
+
+func TestLoadServiceKeys(t *testing.T) {
+	tests := []struct {
+		name    string
+		key     string
+		wantErr bool
+	}{
+		{"kosong berarti integrasi mati", "", false},
+		{"cukup panjang", strings.Repeat("k", 32), false},
+		{"terlalu pendek", strings.Repeat("k", 31), true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Setenv("M3_SERVICE_KEY", tt.key)
+			cfg := Config{}
+			err := loadServiceKeys(&cfg)
+			if (err != nil) != tt.wantErr {
+				t.Fatalf("error = %v, ingin error = %v", err, tt.wantErr)
+			}
+			if err == nil && cfg.M3ServiceKey != tt.key {
+				t.Fatalf("kunci tidak tersimpan: %q", cfg.M3ServiceKey)
+			}
+		})
+	}
+}

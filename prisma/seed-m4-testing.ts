@@ -15,17 +15,17 @@ const prisma = new PrismaClient({
 });
 
 const MODULE = { code: "sales-management", name: "Manajemen Penjualan (M4)" };
+// Satu modul hanya memiliki satu domain bisnis, jadi semua hak akses M4 memakai domain billing.
 const DOMAINS = [
-  { code: "billing", name: "Billing", description: "Quotation, invoice, pembayaran, order" },
-  { code: "sales", name: "Penjualan", description: "Produk, pelanggan, pajak, laporan penjualan" },
+  { code: "billing", name: "Billing", description: "Produk, pelanggan, quotation, invoice, pembayaran, order, pajak, laporan" },
 ];
 
 // Komentar di kanan = kode lama yang digantikan.
 const PERMISSIONS = [
-  { code: "sales.product.view", name: "View Product", description: "Melihat katalog produk dan jasa" }, // m4.products.read
-  { code: "sales.product.manage", name: "Manage Product", description: "Menambah, mengubah, dan menonaktifkan produk dan jasa" }, // m4.products.manage
-  { code: "sales.customer.view", name: "View Customer", description: "Melihat daftar dan detail pelanggan" }, // m4.customers.read
-  { code: "sales.customer.manage", name: "Manage Customer", description: "Menambah dan mengubah data pelanggan" }, // m4.customers.manage
+  { code: "billing.product.view", name: "View Product", description: "Melihat katalog produk dan jasa" }, // m4.products.read
+  { code: "billing.product.manage", name: "Manage Product", description: "Menambah, mengubah, dan menonaktifkan produk dan jasa" }, // m4.products.manage
+  { code: "billing.customer.view", name: "View Customer", description: "Melihat daftar dan detail pelanggan" }, // m4.customers.read
+  { code: "billing.customer.manage", name: "Manage Customer", description: "Menambah dan mengubah data pelanggan" }, // m4.customers.manage
   { code: "billing.quotation.view", name: "View Quotation", description: "Melihat penawaran harga" }, // m4.quotations.read
   { code: "billing.quotation.manage", name: "Manage Quotation", description: "Membuat dan mengubah draf penawaran harga" }, // m4.quotations.manage
   { code: "billing.quotation.approve", name: "Approve Quotation", description: "Menyetujui atau menolak penawaran harga" }, // m4.quotations.approve
@@ -35,17 +35,17 @@ const PERMISSIONS = [
   { code: "billing.order.create", name: "Create Order", description: "Membuat pesanan dari keranjang belanja" }, // m4.orders.create
   { code: "billing.order.manage", name: "Manage Order", description: "Memproses, menyelesaikan, atau membatalkan pesanan" }, // m4.orders.manage
   { code: "billing.payment.pay", name: "Pay Invoice", description: "Memulai dan memproses pembayaran tagihan" }, // m4.payments.manage
-  { code: "sales.tax.manage", name: "Manage Tax", description: "Mengatur tarif pajak penjualan" }, // m4.taxes.manage
-  { code: "sales.report.view", name: "View Sales Report", description: "Melihat ringkasan penjualan dan laporan dashboard" }, // m4.reports.read
+  { code: "billing.tax.manage", name: "Manage Tax", description: "Mengatur tarif pajak penjualan" }, // m4.taxes.manage
+  { code: "billing.report.view", name: "View Sales Report", description: "Melihat ringkasan penjualan dan laporan dashboard" }, // m4.reports.read
 ];
 
 const ROLE_GRANTS: Record<string, string[]> = {
   administrator: PERMISSIONS.map((p) => p.code),
   partner: PERMISSIONS.map((p) => p.code).filter(
-    (c) => !["billing.order.create", "billing.payment.pay", "sales.tax.manage"].includes(c),
+    (c) => !["billing.order.create", "billing.payment.pay", "billing.tax.manage"].includes(c),
   ),
   customer: [
-    "sales.product.view",
+    "billing.product.view",
     "billing.order.create",
     "billing.order.view",
     "billing.invoice.view",
