@@ -77,10 +77,11 @@ bahwa seluruh acceptance criteria telah selesai.
                           terbaru lebih dahulu
 
   M1-US3 --- Pengelolaan  Create, list, detail,        Route pengelolaan akun
-  akun                    update, aktivasi, dan        saat ini dibatasi untuk
-                          deaktivasi akun; soft        Super Admin.
-                          deactivation; audit          
-                          perubahan akun               
+  akun                    update, aktivasi, dan        dibatasi untuk Super
+                          deaktivasi akun; soft        Admin. Khusus
+                          deactivation; audit          `POST /users` juga
+                          perubahan akun, division     menerima `X-Service-Key`
+                          opsional saat membuat akun   dari M3.
 
   M1-US4 --- Ubah kata    Verifikasi kata sandi lama,  Tersedia melalui
   sandi                   validasi kata sandi baru,    endpoint
@@ -96,10 +97,11 @@ bahwa seluruh acceptance criteria telah selesai.
                           global                       update/delete/status
                                                        division.
 
-  Integrasi M3--M1        Belum tersedia endpoint      Merupakan pekerjaan
-                          provisioning Partner Admin   integrasi lanjutan,
-                          atau penerimaan event status bukan endpoint aktif
-                          partner                      dalam OpenAPI ini.
+  Integrasi M3--M1        `POST /users` menerima       Kunci M3 diatur lewat
+                          `X-Service-Key` dari M3      `M3_SERVICE_KEY`.
+                          untuk membuat akun partner   Penerimaan event
+                          (role `partner`, `partner_id` status partner belum
+                          wajib, tanpa division)       tersedia.
   ----------------------------------------------------------------------------
 
 ## Teknologi
@@ -121,55 +123,56 @@ bahwa seluruh acceptance criteria telah selesai.
 
 ``` text
 .
-â”œâ”€â”€ main.go
-â”œâ”€â”€ cmd/
-â”‚   â””â”€â”€ app/
-â”‚       â””â”€â”€ main.go
-â”œâ”€â”€ config/
-â”‚   â”œâ”€â”€ config.go
-â”‚   â””â”€â”€ config_test.go
-â”œâ”€â”€ docs/
-â”‚   â”œâ”€â”€ embed.go
-â”‚   â””â”€â”€ openapi.yaml
-â”œâ”€â”€ internal/
-â”‚   â”œâ”€â”€ app/
-â”‚   â”‚   â””â”€â”€ app.go
-â”‚   â”œâ”€â”€ controller/
-â”‚   â”‚   â””â”€â”€ http/
-â”‚   â”‚       â””â”€â”€ v1/
-â”‚   â”‚           â”œâ”€â”€ auth_route/
-â”‚   â”‚           â”œâ”€â”€ user_route/
-â”‚   â”‚           â”œâ”€â”€ role_route/
-â”‚   â”‚           â”œâ”€â”€ division_route/
-â”‚   â”‚           â”œâ”€â”€ audit_route/
-â”‚   â”‚           â”œâ”€â”€ router.go
-â”‚   â”‚           â””â”€â”€ mount_*.go
-â”‚   â””â”€â”€ usecase/
-â”‚       â”œâ”€â”€ auth_usecase/
-â”‚       â”œâ”€â”€ user_usecase/
-â”‚       â”œâ”€â”€ role_usecase/
-â”‚       â”œâ”€â”€ division_usecase/
-â”‚       â”œâ”€â”€ audit_usecase/
-â”‚       â”œâ”€â”€ repository/
-â”‚       â”‚   â”œâ”€â”€ queries/
-â”‚       â”‚   â””â”€â”€ sqlc/
-â”‚       â””â”€â”€ utils/
-â”œâ”€â”€ middleware/
-â”‚   â”œâ”€â”€ auth.go
-â”‚   â”œâ”€â”€ cors.go
-â”‚   â””â”€â”€ scope.go
-â”œâ”€â”€ pkg/
-â”‚   â””â”€â”€ httpserver/
-â”œâ”€â”€ prisma/
-â”‚   â”œâ”€â”€ migrations/
-â”‚   â”œâ”€â”€ schema.prisma
-â”‚   â”œâ”€â”€ seed.ts
-â”‚   â””â”€â”€ seed-dummy.ts
-â”œâ”€â”€ sqlc.yaml
-â”œâ”€â”€ go.mod
-â”œâ”€â”€ go.sum
-â”œâ”€â”€ .env.example
-â””â”€â”€ README.md
+├── main.go
+├── cmd/
+│   └── app/
+│       └── main.go
+├── config/
+│   ├── config.go
+│   └── config_test.go
+├── docs/
+│   ├── embed.go
+│   └── openapi.yaml
+├── internal/
+│   ├── app/
+│   │   └── app.go
+│   ├── controller/
+│   │   └── http/
+│   │       └── v1/
+│   │           ├── auth_route/
+│   │           ├── user_route/
+│   │           ├── role_route/
+│   │           ├── division_route/
+│   │           ├── audit_route/
+│   │           ├── router.go
+│   │           └── mount_*.go
+│   └── usecase/
+│       ├── auth_usecase/
+│       ├── user_usecase/
+│       ├── role_usecase/
+│       ├── division_usecase/
+│       ├── audit_usecase/
+│       ├── repository/
+│       │   ├── queries/
+│       │   └── sqlc/
+│       └── utils/
+├── middleware/
+│   ├── auth.go
+│   ├── cors.go
+│   ├── scope.go
+│   └── service_key.go
+├── pkg/
+│   └── httpserver/
+├── prisma/
+│   ├── migrations/
+│   ├── schema.prisma
+│   ├── seed.ts
+│   └── seed-dummy.ts
+├── sqlc.yaml
+├── go.mod
+├── go.sum
+├── .env.example
+└── README.md
 ```
 
 ### Tanggung jawab folder
@@ -199,8 +202,9 @@ bahwa seluruh acceptance criteria telah selesai.
   `internal/usecase/utils/`                JWT, password, format, dan helper
                                            database.
 
-  `middleware/`                            Autentikasi, role, permission,
-                                           division, scope, dan CORS.
+  `middleware/`                            Autentikasi, kunci layanan, role,
+                                           permission, division, scope, dan
+                                           CORS.
 
   `pkg/httpserver/`                        Envelope response, validasi
                                            request, pagination, dan query
@@ -343,6 +347,11 @@ Respons readiness jika database dapat diakses:
   `TRUSTED_PROXIES`                        Tidak IP/CIDR proxy    Kosong berarti
                                                  tepercaya,       tidak ada proxy
                                                  dipisahkan koma  eksplisit.
+
+  `M3_SERVICE_KEY`                         Tidak Kunci            Kosong berarti
+                                                 server-to-server fitur dinonaktifkan.
+                                                 M3 (header       Jika diisi, minimal
+                                                 `X-Service-Key`) 32 byte.
   -----------------------------------------------------------------------------------
 
 Catatan konfigurasi:
@@ -358,6 +367,12 @@ Catatan konfigurasi:
     konfigurasi.
 -   `JWT_SECRET` yang kurang dari 32 byte akan menyebabkan aplikasi
     gagal memuat konfigurasi.
+-   `M3_SERVICE_KEY` bersifat opsional. Jika kosong, semua request yang
+    membawa header `X-Service-Key` ditolak dengan 401. Jika diisi kurang
+    dari 32 byte, aplikasi gagal memuat konfigurasi. Buat nilainya dengan
+    `openssl rand -hex 32`, lalu bagikan lewat pengelola server bersama.
+    Kunci dibaca saat aplikasi dimulai, jadi penggantian kunci perlu
+    restart.
 -   Untuk production, gunakan secret yang acak dan kuat, batasi CORS ke
     origin resmi, dan atur SSL database serta trusted proxy sesuai
     infrastruktur.
@@ -380,6 +395,9 @@ JWT_EXPIRES_IN=8h
 
 CORS_ALLOWED_ORIGINS=http://localhost:3000
 TRUSTED_PROXIES=
+
+# Kosongkan bila integrasi M3 belum dipakai
+M3_SERVICE_KEY=
 ```
 
 ## Database dan SQLC
@@ -515,6 +533,13 @@ Middleware yang tersedia pada source code:
                                       status akun, role, division, dan
                                       permission dari database.
 
+  `ServiceKey` dan                    Menerima header `X-Service-Key`
+  `UnlessService`                     milik M3 sebagai pengganti JWT.
+                                      Header salah atau kunci belum
+                                      dikonfigurasi ditolak 401 dan tidak
+                                      dialihkan ke JWT. Hanya dipasang
+                                      pada `POST /users`.
+
   `RequireRole`                       Membatasi route berdasarkan role;
                                       Super Admin dilewatkan oleh helper
                                       ini.
@@ -539,7 +564,14 @@ Middleware yang tersedia pada source code:
 
   `/auth/change-password`             JWT valid dan belum dicabut
 
-  `/users` dan turunannya             JWT valid dan Super Admin.
+  `POST /auth/registrations`          Publik
+
+  `POST /users`                       JWT valid dan Super Admin, atau
+                                      header `X-Service-Key` milik M3
+                                      (hanya untuk role `partner`).
+
+  `GET /users`, `/users/{id}`, dan    JWT valid dan Super Admin.
+  `/users/{id}/status`                
 
   `/roles` dan turunannya             JWT valid dan Super Admin.
 
@@ -626,7 +658,9 @@ Base path seluruh resource M1:
 
 ### Users
 
-Seluruh route `/users` saat ini memerlukan Bearer JWT dan Super Admin.
+Seluruh route `/users` memerlukan Bearer JWT Super Admin. Satu-satunya
+pengecualian adalah `POST /users`, yang juga menerima header
+`X-Service-Key` milik M3.
 
   -----------------------------------------------------------------------
   Method                  Endpoint                Fungsi
@@ -634,7 +668,9 @@ Seluruh route `/users` saat ini memerlukan Bearer JWT dan Super Admin.
   GET                     `/users`                Daftar akun dengan
                                                   pagination dan filter.
 
-  POST                    `/users`                Membuat akun.
+  POST                    `/users`                Membuat akun (JWT Super
+                                                  Admin atau
+                                                  `X-Service-Key` M3).
 
   GET                     `/users/{id}`           Detail akun.
 
@@ -695,8 +731,16 @@ Body pembuatan akun:
 }
 ```
 
-`partner_id`, `name`, `email`, `password`, `role`, dan `division` wajib
-untuk route pembuatan akun saat ini. `unit_usaha_id` bersifat opsional.
+`name`, `email`, `password`, dan `role` wajib. `division`,
+`partner_id`, dan `unit_usaha_id` bersifat opsional. Jika `division`
+tidak dikirim, kosong, atau `null`, akun disimpan tanpa division dan
+respons berisi `"division": null`.
+
+Aturan role `partner`: role ini hanya diterima bila `partner_id`
+diisi. Jika tidak, respons 422 dengan `fields.role` berisi
+`Peran partner wajib disertai partner_id`. Aturan yang sama berlaku pada
+`PATCH /users/{id}`, di mana akun target harus sudah memiliki
+`partner_id`.
 
 Body pembaruan akun:
 
@@ -721,6 +765,48 @@ Body perubahan status:
 
 Deaktivasi bersifat soft: data akun dan riwayatnya tetap disimpan. Akun
 sendiri tidak dapat dinonaktifkan oleh pemilik akun tersebut.
+
+#### Pembuatan akun partner oleh M3
+
+Setelah admin M3 menyetujui partner, backend M3 memanggil M1 secara
+server-to-server lewat HTTPS. Panggilan memakai `X-Service-Key`, sesuai
+Panduan API Bersama bab 2, bukan JWT.
+
+``` http
+POST /api/m1/v1/users
+X-Service-Key: <nilai M3_SERVICE_KEY>
+Content-Type: application/json
+```
+
+``` json
+{
+  "name": "Budi Santoso",
+  "email": "budi@partner.example",
+  "password": "Password123",
+  "role": "partner",
+  "unit_usaha_id": 10,
+  "partner_id": 15
+}
+```
+
+Alur dan aturan:
+
+-   Kunci hanya sah untuk `POST /users` dan hanya untuk `role: "partner"`.
+    Role lain dijawab 403 `FORBIDDEN`.
+-   `partner_id` wajib karena role `partner`. `division` tidak dikirim,
+    sehingga akun partner dibuat tanpa division.
+-   Password harus memenuhi aturan akun biasa: minimal 8 karakter,
+    maksimal 72 byte, berisi huruf dan angka, dan tidak sama dengan email.
+-   Header salah, atau `M3_SERVICE_KEY` belum diisi di server, dijawab 401
+    `UNAUTHENTICATED`. Permintaan tidak dialihkan ke autentikasi JWT.
+-   Email yang sudah terdaftar dijawab 409 `EMAIL_DUPLICATE`. M3 perlu
+    menangani respons ini bila mengulang request setelah timeout.
+-   Respons sukses 201 memakai bentuk yang sama dengan pembuatan akun
+    manual. Akun langsung aktif dan dapat login lewat UI M1.
+-   Audit log `USER_CREATED` mencatat `actor_name` bernilai `M3 (service)`,
+    `user_id` kosong, dan IP asal request. Agar IP terbaca benar di balik
+    proxy, isi `TRUSTED_PROXIES`.
+-   Kunci jangan dikirim dari browser dan jangan dimasukkan ke log.
 
 ### Roles dan permissions
 
@@ -908,8 +994,10 @@ Daftar kosong tetap menggunakan HTTP 200.
                            401 `INVALID_CREDENTIALS`       Login gagal.
 
                            401 `UNAUTHENTICATED`           Token tidak ada,
-                                                           tidak sah, atau
-                                                           kedaluwarsa.
+                                                           tidak sah,
+                                                           kedaluwarsa, atau
+                                                           `X-Service-Key`
+                                                           salah.
 
                            403 `FORBIDDEN`                 Pengguna tidak
                                                            memiliki kewenangan.
@@ -979,7 +1067,12 @@ perubahan kata sandi, pembuatan dan perubahan akun, perubahan status
 akun, pembuatan role, penetapan permission role, pembuatan division,
 dan logout.
 
-Password, JWT, dan secret tidak boleh dimasukkan ke nilai audit.
+Untuk akun yang dibuat M3 lewat `X-Service-Key`, `user_id` kosong dan
+`actor_name` bernilai `M3 (service)`. Untuk pembuatan akun manual,
+pelaku diambil dari akun Super Admin yang login.
+
+Password, JWT, kunci layanan, dan secret tidak boleh dimasukkan ke nilai
+audit.
 
 ## Pengujian
 
@@ -1069,8 +1162,10 @@ Vercel:
 4.  Pastikan konfigurasi database dapat diakses dari lingkungan
     deployment.
 5.  Pastikan `JWT_SECRET` dan `JWT_EXPIRES_IN=8h` valid.
-6.  Setelah deploy, uji `/health` dan `/ready`.
-7.  Periksa `/openapi.yaml` dan `/api/m1/v1/docs`.
+6.  Isi `M3_SERVICE_KEY` bila integrasi M3 dipakai, lalu bagikan nilainya
+    ke tim M3 lewat pengelola server bersama.
+7.  Setelah deploy, uji `/health` dan `/ready`.
+8.  Periksa `/openapi.yaml` dan `/api/m1/v1/docs`.
 
 `main.go` menggunakan environment `PORT` jika tersedia; jika tidak,
 aplikasi menggunakan `APP_PORT`.
@@ -1097,10 +1192,14 @@ belum ada.
     role belum tersedia.
 6.  **Division:** endpoint yang tersedia hanya daftar dan pembuatan
     division. Update/delete/status division belum tersedia.
-7.  **Integrasi M3:** endpoint server-to-server untuk provisioning akun
-    Partner Admin dan sinkronisasi status partner belum tersedia pada
-    router saat ini.
-8.  **Pencabutan token hanya berlaku di M1.** Modul lain yang memverifikasi
+7.  **Integrasi M3:** pembuatan akun partner sudah tersedia lewat
+    `POST /users` dengan `X-Service-Key`. Penerimaan event dan
+    sinkronisasi status partner dari M3 belum tersedia pada router saat
+    ini.
+8.  **Kunci layanan:** hanya M3 yang memiliki kunci, dan kunci hanya
+    berlaku untuk `POST /users`. Kunci dibaca dari environment saat
+    aplikasi dimulai, sehingga penggantian kunci memerlukan restart.
+9.  **Pencabutan token hanya berlaku di M1.** Modul lain yang memverifikasi
     JWT sendiri tetap menerima token yang sudah di-logout sampai `exp`,
     kecuali memanggil `GET /me`.
 

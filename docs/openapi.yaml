@@ -2,7 +2,7 @@ openapi: 3.0.3
 
 info:
   title: Araya Business Hub - API Modul M1
-  version: 1.1.0
+  version: 1.2.0
   description: |
     Dokumentasi REST API Backend Modul 1 (M1) Araya Business Hub.
     M1 menyediakan autentikasi terpusat, profil pengguna, pengelolaan akun,
@@ -10,6 +10,9 @@ info:
 
     Semua endpoint resource M1 menggunakan prefix /api/m1/v1.
     Autentikasi pengguna menggunakan JWT Bearer HS256 dengan masa berlaku 8 jam.
+    Panggilan server-to-server dari modul lain tanpa pengguna memakai header
+    X-Service-Key sesuai Panduan API Bersama. Pada M1, header ini hanya diterima
+    oleh POST /users dan hanya dari M3 untuk membuat akun partner.
     Format respons mengikuti envelope success/data/error.
     Timestamp respons menggunakan ISO 8601 dengan offset WIB (+07:00).
 
@@ -25,9 +28,9 @@ tags:
   - name: API Documentation
     description: Spesifikasi OpenAPI dan halaman referensi API
   - name: Authentication
-    description: Login, logout, profil pengguna, dan perubahan kata sandi
+    description: login, logout, profil pengguna, dan perubahan kata sandi
   - name: Users
-    description: Pengelolaan akun pengguna oleh Super Admin
+    description: Pengelolaan akun pengguna oleh Super Admin, serta pembuatan akun partner oleh M3 melalui X-Service-Key
   - name: Roles
     description: Pengelolaan role platform dan penetapan permission
   - name: Permissions
@@ -379,30 +382,60 @@ paths:
       tags: [Users]
       summary: Membuat akun pengguna
       description: |
-        Hanya Super Admin yang dapat menggunakan endpoint ini.
-        partner_id bersifat opsional. Jika dikirim, nilainya harus integer minimal 1.
-        Jika tidak dikirim atau bernilai null, akun disimpan dengan partner_id NULL.
-        Role dan division harus merujuk pada data global yang aktif.
-        Kode role partner tidak dapat dibuat melalui endpoint akun biasa;
-        pembuatan akun awal Partner Admin dari M3 belum menjadi endpoint API pada versi ini.
-        Password di-hash sebelum disimpan dan akun baru aktif secara default.
+        Endpoint ini menerima dua cara autentikasi, salah satunya cukup.
+
+        1. Bearer JWT Super Admin, untuk pembuatan akun manual lewat antarmuka M1.
+        2. Header X-Service-Key milik M3, untuk pembuatan akun partner otomatis
+           setelah partner diverifikasi di M3. Panggilan ini bersifat server-to-server
+           lewat HTTPS agar nama, email, dan password partner tidak bocor.
+
+        Aturan data:
+        - partner_id opsional. Jika dikirim, nilainya harus integer minimal 1.
+          Jika tidak dikirim atau bernilai null, akun disimpan dengan partner_id NULL.
+        - division opsional. Jika tidak dikirim, kosong, atau null, akun disimpan
+          tanpa division dan respons berisi division null.
+        - role dan division, bila diisi, harus merujuk pada data global yang aktif.
+        - Role partner hanya boleh dipakai bila partner_id diisi.
+        - Password di-hash sebelum disimpan dan akun baru aktif secara default.
+
+        Aturan khusus X-Service-Key:
+        - Hanya boleh membuat akun dengan role partner. Role lain ditolak dengan 403.
+        - Header yang salah, atau kunci M3 belum dikonfigurasi di server, ditolak
+          dengan 401 dan tidak dialihkan ke autentikasi JWT.
+        - Kunci tidak dapat dipakai pada endpoint M1 yang lain.
+        - Audit log USER_CREATED mencatat actor_name "M3 (service)" dengan user_id kosong.
+        - Jika email sudah terdaftar, M1 membalas 409 EMAIL_DUPLICATE. Pemanggil yang
+          mengulang request setelah timeout perlu menangani respons ini.
       operationId: createUser
       security:
         - BearerAuth: []
+        - ServiceKeyAuth: []
       requestBody:
         required: true
         content:
           application/json:
             schema:
               $ref: '#/components/schemas/CreateUserRequest'
-            example:
-              partner_id: 15
-              name: Staf Operasional
-              email: staf@partner.example
-              password: Password123
-              role: manajer
-              division: operasional
-              unit_usaha_id: 10
+            examples:
+              superAdmin:
+                summary: Super Admin membuat akun staf
+                value:
+                  partner_id: 15
+                  name: Staf Operasional
+                  email: staf@partner.example
+                  password: Password123
+                  role: manajer
+                  division: operasional
+                  unit_usaha_id: 10
+              m3Partner:
+                summary: M3 membuat akun partner (tanpa division)
+                value:
+                  name: Budi Santoso
+                  email: budi@partner.example
+                  password: Password123
+                  role: partner
+                  unit_usaha_id: 10
+                  partner_id: 15
       responses:
         '201':
           description: Akun berhasil dibuat
@@ -415,7 +448,26 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
-          $ref: '#/components/responses/Forbidden'
+          description: |
+            Pengguna bukan Super Admin, atau pemanggil X-Service-Key mencoba
+            membuat akun dengan role selain partner.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                notSuperAdmin:
+                  value:
+                    success: false
+                    error:
+                      code: FORBIDDEN
+                      message: Anda tidak memiliki akses ke fitur ini
+                serviceKeyWrongRole:
+                  value:
+                    success: false
+                    error:
+                      code: FORBIDDEN
+                      message: Kunci layanan hanya boleh membuat akun dengan peran partner
         '409':
           description: Email telah digunakan
           content:
@@ -450,6 +502,14 @@ paths:
                       message: Data yang dikirim tidak valid
                       fields:
                         role: Peran tidak terdaftar
+                partnerRoleWithoutPartnerId:
+                  value:
+                    success: false
+                    error:
+                      code: VALIDATION_ERROR
+                      message: Data yang dikirim tidak valid
+                      fields:
+                        role: Peran partner wajib disertai partner_id
                 invalidDivision:
                   value:
                     success: false
@@ -494,6 +554,8 @@ paths:
         Minimal satu field harus dikirim.
         Field yang dapat diperbarui: name, role, division, dan unit_usaha_id.
         Email dan partner_id tidak dapat diperbarui melalui endpoint ini.
+        Role partner hanya dapat ditetapkan bila akun target sudah memiliki partner_id.
+        Endpoint ini hanya menerima Bearer JWT Super Admin, bukan X-Service-Key.
       operationId: updateUser
       security:
         - BearerAuth: []
@@ -987,6 +1049,16 @@ components:
       scheme: bearer
       bearerFormat: JWT
       description: JWT HS256 yang diterbitkan oleh endpoint login M1.
+    ServiceKeyAuth:
+      type: apiKey
+      in: header
+      name: X-Service-Key
+      description: |
+        Kunci server-to-server milik satu modul, sesuai Panduan API Bersama bab 2.
+        Pada M1 hanya M3 yang memiliki kunci (variabel M3_SERVICE_KEY, minimal 32 byte)
+        dan hanya berlaku untuk POST /users dengan role partner.
+        Kunci disimpan di .env dan dibagikan oleh pengelola server bersama.
+        Jangan dikirim dari browser.
 
   parameters:
     Page:
@@ -1240,14 +1312,16 @@ components:
 
     CreateUserRequest:
       type: object
-      required: [name, email, password, role, division]
+      required: [name, email, password, role]
       properties:
         partner_id:
           type: integer
           format: int32
           minimum: 1
           nullable: true
-          description: Opsional. Jika tidak dikirim atau null, akun dibuat dengan partner_id NULL.
+          description: |
+            Opsional. Jika tidak dikirim atau null, akun dibuat dengan partner_id NULL.
+            Wajib diisi bila role adalah partner.
         name:
           type: string
           maxLength: 150
@@ -1262,10 +1336,13 @@ components:
           description: Minimal 8 karakter, berisi huruf dan angka, dan tidak sama dengan email.
         role:
           type: string
-          description: Kode role global yang aktif. Kode partner tidak dapat dibuat melalui endpoint ini.
+          description: |
+            Kode role global yang aktif. Kode partner hanya diterima bila partner_id diisi.
+            Pemanggil X-Service-Key hanya boleh mengirim partner.
         division:
           type: string
-          description: Kode division global yang aktif.
+          nullable: true
+          description: Opsional. Kode division global yang aktif. Jika tidak diisi, akun dibuat tanpa division.
         unit_usaha_id:
           type: integer
           format: int32
