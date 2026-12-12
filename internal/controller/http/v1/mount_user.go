@@ -15,7 +15,8 @@ func mountUser(
 	store *sqlc.Queries,
 	tokens *utils.TokenMaker,
 	audit audit_usecase.Logger,
+	serviceKey string,
 ) {
 	uc := user_usecase.New(store, audit)
-	user_route.Mount(api, uc, tokens, store)
+	user_route.Mount(api, uc, tokens, store, serviceKey)
 }

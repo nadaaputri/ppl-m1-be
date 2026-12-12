@@ -48,6 +48,7 @@ type AccountInput struct {
 	Division    string
 	UnitUsahaID *int32
 	IP          string
+	ActorLabel  string
 }
 
 type Account struct {

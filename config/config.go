@@ -14,6 +14,7 @@ import (
 const (
 	minJWTSecretBytes = 32
 	sharedJWTLifetime = 8 * time.Hour
+	minServiceKeyBytes = 32
 )
 
 type Config struct {
@@ -29,6 +30,7 @@ type Config struct {
 	JWTExpiresIn       time.Duration
 	CORSAllowedOrigins []string
 	TrustedProxies     []string
+	M3ServiceKey       string
 }
 
 func Load() (Config, error) {
@@ -42,6 +44,9 @@ func Load() (Config, error) {
 	if err := loadJWT(&cfg); err != nil {
 		return Config{}, err
 	}
+	if err := loadServiceKey(&cfg); err != nil {
+		return Config{}, err
+	}
 	loadCORS(&cfg)
 	if err := loadProxies(&cfg); err != nil {
 		return Config{}, err
@@ -53,6 +58,14 @@ func loadDotEnv() error {
 	err := godotenv.Load()
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return fmt.Errorf("gagal membaca file .env: %w", err)
+	}
+	return nil
+}
+
+func loadServiceKey(cfg *Config) error {
+	cfg.M3ServiceKey = os.Getenv("M3_SERVICE_KEY")
+	if cfg.M3ServiceKey != "" && len(cfg.M3ServiceKey) < minServiceKeyBytes {
+		return fmt.Errorf("M3_SERVICE_KEY minimal %d byte", minServiceKeyBytes)
 	}
 	return nil
 }

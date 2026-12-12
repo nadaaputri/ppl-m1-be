@@ -13,18 +13,30 @@ func Mount(
 	uc *user_usecase.Usecase,
 	tokens *utils.TokenMaker,
 	store middleware.SessionStore,
+	serviceKey string,
 ) {
 	handler := &Handler{uc: uc}
 	rg.POST("/auth/registrations", handler.Register)
+	authn := middleware.AuthenticateCurrent(tokens, store)
+	superOnly := middleware.RequireSuperAdmin()
+	mountCreate(rg, handler, authn, superOnly, serviceKey)
+	mountManage(rg, handler, authn, superOnly)
+}
 
-	users := rg.Group("/users",
-		middleware.AuthenticateCurrent(tokens, store),
-		middleware.RequireSuperAdmin(),
+func mountCreate(rg *gin.RouterGroup, h *Handler, authn, superOnly gin.HandlerFunc, key string) {
+	rg.POST("/users",
+		middleware.ServiceKey(middleware.CallerM3, key),
+		middleware.UnlessService(authn),
+		middleware.UnlessService(superOnly),
+		h.CreateUser,
 	)
-	users.POST("", handler.CreateUser)
-	users.GET("", handler.ListUsers)
-	users.GET("/:id", handler.GetUser)
-	users.PATCH("/:id", handler.UpdateUser)
-	users.PATCH("/:id/status", handler.SetUserStatus)
-	users.DELETE("/:id", handler.DeactivateUser)
+}
+
+func mountManage(rg *gin.RouterGroup, h *Handler, authn, superOnly gin.HandlerFunc) {
+	users := rg.Group("/users", authn, superOnly)
+	users.GET("", h.ListUsers)
+	users.GET("/:id", h.GetUser)
+	users.PATCH("/:id", h.UpdateUser)
+	users.PATCH("/:id/status", h.SetUserStatus)
+	users.DELETE("/:id", h.DeactivateUser)
 }

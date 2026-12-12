@@ -88,7 +88,7 @@ logged AS (
             'is_active', created.is_active
         ),
         $9::varchar(45),
-        actor.name,
+        COALESCE(actor.name, $10::varchar(150)),
         actor.email
     FROM created
     LEFT JOIN users actor ON actor.id = created.created_by
@@ -109,6 +109,7 @@ type CreateAccountParams struct {
 	UnitUsahaID  sql.NullInt32
 	CreatedBy    sql.NullInt32
 	IpAddress    sql.NullString
+	ActorLabel   sql.NullString
 }
 
 type CreateAccountRow struct {
@@ -139,6 +140,7 @@ func (q *Queries) CreateAccount(ctx context.Context, arg CreateAccountParams) (C
 		arg.UnitUsahaID,
 		arg.CreatedBy,
 		arg.IpAddress,
+		arg.ActorLabel,
 	)
 	var i CreateAccountRow
 	err := row.Scan(

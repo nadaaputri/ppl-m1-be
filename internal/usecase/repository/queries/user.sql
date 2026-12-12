@@ -59,7 +59,7 @@ logged AS (
             'is_active', created.is_active
         ),
         sqlc.narg(ip_address)::varchar(45),
-        actor.name,
+        COALESCE(actor.name, sqlc.narg(actor_label)::varchar(150)),
         actor.email
     FROM created
     LEFT JOIN users actor ON actor.id = created.created_by
