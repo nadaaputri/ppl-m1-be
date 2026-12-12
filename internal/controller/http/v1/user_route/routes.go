@@ -16,7 +16,6 @@ func Mount(
 	serviceKey string,
 ) {
 	handler := &Handler{uc: uc}
-	rg.POST("/auth/registrations", handler.Register)
 	authn := middleware.AuthenticateCurrent(tokens, store)
 	superOnly := middleware.RequireSuperAdmin()
 	mountCreate(rg, handler, authn, superOnly, serviceKey)

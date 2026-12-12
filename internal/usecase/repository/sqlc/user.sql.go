@@ -162,37 +162,6 @@ func (q *Queries) CreateAccount(ctx context.Context, arg CreateAccountParams) (C
 	return i, err
 }
 
-const createUser = `-- name: CreateUser :one
-INSERT INTO users (email, password_hash, name, role_id)
-VALUES ($1, $2, $3, $4)
-RETURNING id, email, name
-`
-
-type CreateUserParams struct {
-	Email        string
-	PasswordHash string
-	Name         string
-	RoleID       sql.NullInt32
-}
-
-type CreateUserRow struct {
-	ID    int32
-	Email string
-	Name  string
-}
-
-func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (CreateUserRow, error) {
-	row := q.db.QueryRowContext(ctx, createUser,
-		arg.Email,
-		arg.PasswordHash,
-		arg.Name,
-		arg.RoleID,
-	)
-	var i CreateUserRow
-	err := row.Scan(&i.ID, &i.Email, &i.Name)
-	return i, err
-}
-
 const getAccountByID = `-- name: GetAccountByID :one
 SELECT
     u.id,
@@ -301,19 +270,6 @@ WHERE code = $1::text
 
 func (q *Queries) GetGlobalRoleIDByCode(ctx context.Context, code string) (int32, error) {
 	row := q.db.QueryRowContext(ctx, getGlobalRoleIDByCode, code)
-	var id int32
-	err := row.Scan(&id)
-	return id, err
-}
-
-const getRoleIDByName = `-- name: GetRoleIDByName :one
-SELECT id
-FROM roles
-WHERE LOWER(name) = LOWER($1::text)
-`
-
-func (q *Queries) GetRoleIDByName(ctx context.Context, roleName string) (int32, error) {
-	row := q.db.QueryRowContext(ctx, getRoleIDByName, roleName)
 	var id int32
 	err := row.Scan(&id)
 	return id, err

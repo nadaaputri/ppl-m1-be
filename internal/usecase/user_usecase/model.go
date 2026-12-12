@@ -8,17 +8,13 @@ import (
 	"ppl-m1-be/internal/usecase/repository/sqlc"
 )
 
-const customerRoleName = "customer"
 const partnerRoleCode = "partner"
 
 var (
 	ErrEmailTaken   = errors.New("email sudah terdaftar")
-	ErrRoleNotFound = errors.New("role customer belum tersedia di tabel roles")
 )
 
 type userStore interface {
-	GetRoleIDByName(ctx context.Context, roleName string) (int32, error)
-	CreateUser(ctx context.Context, arg sqlc.CreateUserParams) (sqlc.CreateUserRow, error)
 	GetGlobalRoleIDByCode(ctx context.Context, code string) (int32, error)
 	GetGlobalDivisionIDByCode(ctx context.Context, code string) (int32, error)
 	CreateAccount(ctx context.Context, arg sqlc.CreateAccountParams) (sqlc.CreateAccountRow, error)
@@ -88,18 +84,4 @@ type UpdateAccountInput struct {
 	Division    *string
 	UnitUsahaID *int32
 	IP          string
-}
-
-type RegisterInput struct {
-	Name     string
-	Email    string
-	Password string
-	IP       string
-}
-
-type RegisterResult struct {
-	UserID int32
-	Name   string
-	Email  string
-	Role   string
 }
