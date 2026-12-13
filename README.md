@@ -564,8 +564,6 @@ Middleware yang tersedia pada source code:
 
   `/auth/change-password`             JWT valid dan belum dicabut
 
-  `POST /auth/registrations`          Publik
-
   `POST /users`                       JWT valid dan Super Admin, atau
                                       header `X-Service-Key` milik M3
                                       (hanya untuk role `partner`).
@@ -799,8 +797,14 @@ Alur dan aturan:
     maksimal 72 byte, berisi huruf dan angka, dan tidak sama dengan email.
 -   Header salah, atau `M3_SERVICE_KEY` belum diisi di server, dijawab 401
     `UNAUTHENTICATED`. Permintaan tidak dialihkan ke autentikasi JWT.
--   Email yang sudah terdaftar dijawab 409 `EMAIL_DUPLICATE`. M3 perlu
-    menangani respons ini bila mengulang request setelah timeout.
+-   Email yang sudah terdaftar dijawab 409 `EMAIL_DUPLICATE`. Bila M3
+    mengulang request setelah timeout dan menerima 409, akun kemungkinan
+    sudah terbuat pada percobaan sebelumnya.
+-   M3 menyimpan `id` dari respons 201 sebagai rujukan akun di M1.
+-   M1 tidak memverifikasi `partner_id` dan `unit_usaha_id` ke M3. Nilai
+    tersimpan apa adanya, jadi kebenarannya menjadi tanggung jawab M3.
+-   Password yang tidak memenuhi aturan dijawab 422 pada field `password`,
+    jadi M3 perlu memeriksanya saat partner mendaftar.
 -   Respons sukses 201 memakai bentuk yang sama dengan pembuatan akun
     manual. Akun langsung aktif dan dapat login lewat UI M1.
 -   Audit log `USER_CREATED` mencatat `actor_name` bernilai `M3 (service)`,

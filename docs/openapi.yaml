@@ -2,7 +2,7 @@ openapi: 3.0.3
 
 info:
   title: Araya Business Hub - API Modul M1
-  version: 1.2.0
+  version: 1.2.1
   description: |
     Dokumentasi REST API Backend Modul 1 (M1) Araya Business Hub.
     M1 menyediakan autentikasi terpusat, profil pengguna, pengelolaan akun,
@@ -18,7 +18,7 @@ info:
 
 servers:
   - url: https://ppl-m1-be.vercel.app/api/m1/v1
-    description: Production URL yang tercantum pada konfigurasi dokumentasi proyek
+    description: Production
   - url: http://localhost:8080/api/m1/v1
     description: Local development
 
@@ -404,8 +404,25 @@ paths:
           dengan 401 dan tidak dialihkan ke autentikasi JWT.
         - Kunci tidak dapat dipakai pada endpoint M1 yang lain.
         - Audit log USER_CREATED mencatat actor_name "M3 (service)" dengan user_id kosong.
-        - Jika email sudah terdaftar, M1 membalas 409 EMAIL_DUPLICATE. Pemanggil yang
-          mengulang request setelah timeout perlu menangani respons ini.
+        - Password harus memenuhi aturan akun biasa: minimal 8 karakter, maksimal 72
+          byte, berisi huruf dan angka, dan tidak sama dengan email. Password yang
+          tidak memenuhi aturan dijawab 422 pada field password, jadi M3 perlu
+          memeriksanya lebih dulu saat partner mendaftar.
+        - M1 hanya menyimpan partner_id dan unit_usaha_id apa adanya. Kebenaran nilai
+          tersebut menjadi tanggung jawab M3 sebagai pemilik data partner.
+        - Simpan field id dari respons 201 sebagai rujukan akun di M1.
+        - Jika email sudah terdaftar, M1 membalas 409 EMAIL_DUPLICATE. Bila M3
+          mengulang request setelah timeout dan menerima 409, akun kemungkinan
+          sudah terbuat pada percobaan sebelumnya. Jangan buat ulang dengan email lain.
+
+        Contoh pemanggilan dari backend M3:
+
+        ```
+        curl -X POST https://ppl-m1-be.vercel.app/api/m1/v1/users \
+          -H "X-Service-Key: $M3_SERVICE_KEY" \
+          -H "Content-Type: application/json" \
+          -d '{"name":"Budi Santoso","email":"budi@partner.example","password":"Password123","role":"partner","unit_usaha_id":10,"partner_id":15}'
+        ```
       operationId: createUser
       security:
         - BearerAuth: []
@@ -446,7 +463,28 @@ paths:
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
-          $ref: '#/components/responses/Unauthenticated'
+          description: |
+            Bearer token tidak ada atau tidak valid, atau header X-Service-Key salah
+            atau kunci M3 belum dikonfigurasi di server.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                invalidToken:
+                  summary: Bearer token tidak valid
+                  value:
+                    success: false
+                    error:
+                      code: UNAUTHENTICATED
+                      message: Sesi tidak valid atau telah berakhir, silakan login kembali
+                invalidServiceKey:
+                  summary: X-Service-Key salah
+                  value:
+                    success: false
+                    error:
+                      code: UNAUTHENTICATED
+                      message: Sesi tidak valid atau telah berakhir, silakan login kembali
         '403':
           description: |
             Pengguna bukan Super Admin, atau pemanggil X-Service-Key mencoba
@@ -518,6 +556,22 @@ paths:
                       message: Data yang dikirim tidak valid
                       fields:
                         division: Divisi tidak terdaftar
+                weakPassword:
+                  value:
+                    success: false
+                    error:
+                      code: VALIDATION_ERROR
+                      message: Data yang dikirim tidak valid
+                      fields:
+                        password: Harus berisi huruf dan angka
+                invalidEmail:
+                  value:
+                    success: false
+                    error:
+                      code: VALIDATION_ERROR
+                      message: Data yang dikirim tidak valid
+                      fields:
+                        email: Format email tidak valid
         '500':
           $ref: '#/components/responses/InternalError'
 
