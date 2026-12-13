@@ -1,13 +1,3 @@
--- name: GetRoleIDByName :one
-SELECT id
-FROM roles
-WHERE LOWER(name) = LOWER(sqlc.arg(role_name)::text);
-
--- name: CreateUser :one
-INSERT INTO users (email, password_hash, name, role_id)
-VALUES ($1, $2, $3, $4)
-RETURNING id, email, name;
-
 -- name: GetGlobalRoleIDByCode :one
 SELECT id
 FROM roles
@@ -59,7 +49,7 @@ logged AS (
             'is_active', created.is_active
         ),
         sqlc.narg(ip_address)::varchar(45),
-        actor.name,
+        COALESCE(actor.name, sqlc.narg(actor_label)::varchar(150)),
         actor.email
     FROM created
     LEFT JOIN users actor ON actor.id = created.created_by

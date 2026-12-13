@@ -101,8 +101,7 @@ func resourceForAction(action string) string {
 		action == "LOGOUT":
 		return "auth"
 	case strings.HasPrefix(action, "PASSWORD_"),
-		strings.HasPrefix(action, "USER_"),
-		strings.HasPrefix(action, "CUSTOMER_"):
+		strings.HasPrefix(action, "USER_"):
 		return "users"
 	case strings.HasPrefix(action, "ROLE_"):
 		return "roles"

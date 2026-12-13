@@ -59,7 +59,7 @@ func (u *Usecase) updateParams(ctx context.Context, in UpdateAccountInput) (sqlc
 }
 
 func (u *Usecase) updateReferenceIDs(ctx context.Context, in UpdateAccountInput) (sql.NullInt32, sql.NullInt32, error) {
-	roleID, err := u.updateRoleID(ctx, in.Role)
+	roleID, err := u.updateRoleID(ctx, in.Role, in.TargetID)
 	if err != nil {
 		return roleID, sql.NullInt32{}, err
 	}
@@ -67,14 +67,18 @@ func (u *Usecase) updateReferenceIDs(ctx context.Context, in UpdateAccountInput)
 	return roleID, divisionID, err
 }
 
-func (u *Usecase) updateRoleID(ctx context.Context, code *string) (sql.NullInt32, error) {
+func (u *Usecase) updateRoleID(ctx context.Context, code *string, targetID int32) (sql.NullInt32, error) {
 	if code == nil {
 		return sql.NullInt32{}, nil
 	}
 	if !utils.CodePattern.MatchString(*code) {
 		return sql.NullInt32{}, &ValidationError{Fields: map[string]string{"role": "Kode Role tidak valid"}}
 	}
-	id, message, err := u.resolveRole(ctx, *code)
+	partnerID, err := u.partnerIDOf(ctx, *code, targetID)
+	if err != nil {
+		return sql.NullInt32{}, err
+	}
+	id, message, err := u.resolveRole(ctx, *code, partnerID)
 	if err != nil {
 		return sql.NullInt32{}, err
 	}
@@ -82,6 +86,17 @@ func (u *Usecase) updateRoleID(ctx context.Context, code *string) (sql.NullInt32
 		return sql.NullInt32{}, &ValidationError{Fields: map[string]string{"role": message}}
 	}
 	return sql.NullInt32{Int32: id, Valid: true}, nil
+}
+
+func (u *Usecase) partnerIDOf(ctx context.Context, code string, targetID int32) (*int32, error) {
+	if code != partnerRoleCode {
+		return nil, nil
+	}
+	row, err := u.store.GetAccountByID(ctx, targetID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrUserNotFound
+	}
+	return utils.Int32Ptr(row.PartnerID), err
 }
 
 func (u *Usecase) updateDivisionID(ctx context.Context, code *string) (sql.NullInt32, error) {

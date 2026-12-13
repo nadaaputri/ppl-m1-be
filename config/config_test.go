@@ -33,3 +33,25 @@ func TestLoadJWTRejectsShortSecret(t *testing.T) {
 		t.Fatal("secret kurang dari 32 byte seharusnya ditolak")
 	}
 }
+
+func TestLoadServiceKeyAllowsEmpty(t *testing.T) {
+	t.Setenv("M3_SERVICE_KEY", "")
+	if err := loadServiceKey(&Config{}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestLoadServiceKeyRejectsShortKey(t *testing.T) {
+	t.Setenv("M3_SERVICE_KEY", strings.Repeat("k", 31))
+	if err := loadServiceKey(&Config{}); err == nil {
+		t.Fatal("kunci kurang dari 32 byte seharusnya ditolak")
+	}
+}
+
+func TestLoadServiceKeyReadsKey(t *testing.T) {
+	cfg := Config{}
+	t.Setenv("M3_SERVICE_KEY", strings.Repeat("k", 32))
+	if err := loadServiceKey(&cfg); err != nil || cfg.M3ServiceKey == "" {
+		t.Fatalf("kunci tidak terbaca: %v", err)
+	}
+}

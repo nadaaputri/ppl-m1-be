@@ -34,13 +34,32 @@ func (h *Handler) CreateUser(c *gin.Context) {
 	if !ok {
 		return
 	}
-	in := toAccountInput(req, middleware.GetClaims(c).UserID, c.ClientIP())
+	in, ok := createInput(c, req)
+	if !ok {
+		return
+	}
 	account, err := h.uc.CreateAccount(c.Request.Context(), in)
 	if err != nil {
 		h.writeAccountError(c, err)
 		return
 	}
 	httpserver.Success(c, http.StatusCreated, toUserResponse(account))
+}
+
+const serviceActorLabel = "M3 (service)"
+
+func createInput(c *gin.Context, req createUserRequest) (user_usecase.AccountInput, bool) {
+	if middleware.ServiceCaller(c) == "" {
+		return toAccountInput(req, middleware.GetClaims(c).UserID, c.ClientIP()), true
+	}
+	if req.Role != middleware.RolePartner {
+		httpserver.Fail(c, http.StatusForbidden, httpserver.CodeForbidden,
+			"Kunci layanan hanya boleh membuat akun dengan peran partner")
+		return user_usecase.AccountInput{}, false
+	}
+	in := toAccountInput(req, 0, c.ClientIP())
+	in.ActorLabel = serviceActorLabel
+	return in, true
 }
 
 func (h *Handler) GetUser(c *gin.Context) {
