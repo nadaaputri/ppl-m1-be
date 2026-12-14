@@ -12,6 +12,24 @@ datasource db {
   provider = "postgresql"
 }
 
+// Status domain. suspended = domain dihentikan sementara, datanya tetap tersimpan.
+enum DomainStatus {
+  active
+  suspended
+
+  @@map("domain_status")
+}
+
+// Status peninjauan aksi tambahan dan hak akses. Hanya `approved` yang boleh
+// dipasang ke peran atau divisi dan masuk ke JWT.
+enum ReviewStatus {
+  pending
+  approved
+  rejected
+
+  @@map("review_status")
+}
+
 model Division {
   id        Int      @id @default(autoincrement())
   code      String   @unique @db.VarChar(50)
@@ -42,40 +60,111 @@ model Role {
 }
 
 model User {
-  id            Int       @id @default(autoincrement())
-  partnerId     Int?      @map("partner_id")
-  name          String    @db.VarChar(150)
-  email         String    @unique @db.VarChar(255)
-  passwordHash  String    @map("password_hash")
-  roleId        Int?      @map("role_id")
-  divisionId    Int?      @map("division_id")
-  isSuperAdmin  Boolean   @default(false) @map("is_super_admin")
-  isActive      Boolean   @default(true) @map("is_active")
-  createdById   Int?      @map("created_by")
-  unitUsahaId   Int?      @map("unit_usaha_id")
-  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt     DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
-  deactivatedAt DateTime? @map("deactivated_at") @db.Timestamptz(3)
+  id              Int       @id @default(autoincrement())
+  partnerId       Int?      @map("partner_id")
+  name            String    @db.VarChar(150)
+  email           String    @unique @db.VarChar(255)
+  passwordHash    String    @map("password_hash")
+  roleId          Int?      @map("role_id")
+  divisionId      Int?      @map("division_id")
+  adminModuleCode String?   @map("admin_module_code") @db.VarChar(30)
+  isSuperAdmin    Boolean   @default(false) @map("is_super_admin")
+  isActive        Boolean   @default(true) @map("is_active")
+  createdById     Int?      @map("created_by")
+  unitUsahaId     Int?      @map("unit_usaha_id")
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  deactivatedAt   DateTime? @map("deactivated_at") @db.Timestamptz(3)
 
   role         Role?     @relation(fields: [roleId], references: [id], onDelete: Restrict)
   division     Division? @relation(fields: [divisionId], references: [id], onDelete: Restrict)
+  // Modul yang diadmini akun ini. Satu modul boleh punya banyak admin, satu akun hanya admin satu modul.
+  adminModule  PermissionModule? @relation("ModuleAdmin", fields: [adminModuleCode], references: [code], onDelete: SetNull)
   createdBy    User?     @relation("UserCreator", fields: [createdById], references: [id], onDelete: SetNull)
   createdUsers User[]    @relation("UserCreator")
   auditLogs    AuditLog[]
   revokedTokens RevokedToken[]
 
+  reviewedActions     PermissionAction[] @relation("ActionReviewer")
+  reviewedPermissions Permission[]       @relation("PermissionReviewer")
+
   @@index([partnerId])
+  @@index([adminModuleCode])
   @@map("users")
 }
 
-model Permission {
-  code        String @id @db.VarChar(100)
-  module      String @db.VarChar(20)
-  description String
+// Modul pengaju hak akses. code dipakai tabel lain sebagai rujukan (huruf kecil, tanpa spasi, tidak diubah).
+model PermissionModule {
+  code      String   @id @db.VarChar(30)
+  name      String   @db.VarChar(100)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
 
+  admins      User[]             @relation("ModuleAdmin")
+  domain      PermissionDomain?
+  actions     PermissionAction[]
+  permissions Permission[]
+
+  @@map("permission_modules")
+}
+
+// Domain bisnis (segmen 1 slug). Satu modul hanya punya satu domain (module_code unik).
+model PermissionDomain {
+  code        String       @id @db.VarChar(30)
+  name        String       @db.VarChar(100)
+  description String?
+  moduleCode  String       @unique @map("module_code") @db.VarChar(30)
+  status      DomainStatus @default(active)
+  createdAt   DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime     @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  module      PermissionModule @relation(fields: [moduleCode], references: [code], onDelete: Restrict)
+  permissions Permission[]
+
+  @@map("permission_domains")
+}
+
+// Aksi tambahan saja. Aksi standar disimpan sebagai konstanta di kode backend.
+model PermissionAction {
+  code        String       @id @db.VarChar(30)
+  description String       @db.VarChar(255)
+  moduleCode  String       @map("module_code") @db.VarChar(30)
+  status      ReviewStatus @default(pending)
+  reviewedBy  Int?         @map("reviewed_by")
+  reviewedAt  DateTime?    @map("reviewed_at") @db.Timestamptz(3)
+  createdAt   DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  module   PermissionModule @relation(fields: [moduleCode], references: [code], onDelete: Restrict)
+  reviewer User?            @relation("ActionReviewer", fields: [reviewedBy], references: [id], onDelete: SetNull)
+
+  @@index([moduleCode])
+  @@map("permission_actions")
+}
+
+// Hak akses. code = slug domain.entitas.aksi, tidak bisa diubah setelah terdaftar.
+// Entitas hanya ada di dalam slug (tidak punya kolom sendiri).
+model Permission {
+  code        String       @id @db.VarChar(100)
+  name        String       @db.VarChar(100)
+  description String
+  domainCode  String       @map("domain_code") @db.VarChar(30)
+  actionCode  String       @map("action_code") @db.VarChar(30)
+  moduleCode  String       @map("module_code") @db.VarChar(30)
+  status      ReviewStatus @default(pending)
+  reviewedBy  Int?         @map("reviewed_by")
+  reviewedAt  DateTime?    @map("reviewed_at") @db.Timestamptz(3)
+  createdAt   DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime     @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  domain              PermissionDomain     @relation(fields: [domainCode], references: [code], onDelete: Restrict)
+  module              PermissionModule     @relation(fields: [moduleCode], references: [code], onDelete: Restrict)
+  reviewer            User?                @relation("PermissionReviewer", fields: [reviewedBy], references: [id], onDelete: SetNull)
   rolePermissions     RolePermission[]
   divisionPermissions DivisionPermission[]
 
+  @@index([domainCode])
+  @@index([moduleCode])
+  @@index([actionCode])
   @@map("permissions")
 }
 
@@ -84,7 +173,7 @@ model RolePermission {
   permissionCode String @map("permission_code") @db.VarChar(100)
 
   role       Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
-  permission Permission @relation(fields: [permissionCode], references: [code], onDelete: Cascade)
+  permission Permission @relation(fields: [permissionCode], references: [code], onDelete: Restrict, onUpdate: Restrict)
 
   @@id([roleId, permissionCode])
   @@map("role_permissions")
@@ -96,7 +185,7 @@ model DivisionPermission {
   createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 
   division   Division   @relation(fields: [divisionId], references: [id], onDelete: Cascade)
-  permission Permission @relation(fields: [permissionCode], references: [code], onDelete: Cascade)
+  permission Permission @relation(fields: [permissionCode], references: [code], onDelete: Restrict, onUpdate: Restrict)
 
   @@id([divisionId, permissionCode])
   @@map("division_permissions")
