@@ -14,66 +14,22 @@ const ROLES = [
   { code: "customer", name: "Customer" },
 ];
 
-// Katalog izin sistem. Format code: modul.sumber.aksi (huruf kecil).
-// Kolom module diambil dari segmen pertama code.
-// Izin M2 sampai M5 ditambahkan di sini setelah daftarnya diterima dari tiap kelompok.
-const PERMISSIONS = [
-  { code: "m1.users.read", description: "Melihat daftar dan detail akun pengguna" },
-  { code: "m1.users.manage", description: "Menambah, mengubah, dan menonaktifkan akun pengguna" },
-  { code: "m1.roles.manage", description: "Mengelola peran dan izin peran" },
-  { code: "m1.divisions.manage", description: "Mengelola divisi dan izin divisi" },
-  { code: "m1.audit.read", description: "Melihat audit log aktivitas pengguna" },
-
-  // M4 - Penjualan
-  { code: "m4.products.read", description: "Melihat katalog produk dan jasa" },
-  { code: "m4.products.manage", description: "Menambah, mengubah, dan menonaktifkan produk dan jasa" },
-  { code: "m4.customers.read", description: "Melihat daftar dan detail pelanggan" },
-  { code: "m4.customers.manage", description: "Menambah dan mengubah data pelanggan" },
-  { code: "m4.quotations.read", description: "Melihat penawaran harga (quotation)" },
-  { code: "m4.quotations.manage", description: "Membuat dan mengubah draf penawaran harga" },
-  { code: "m4.quotations.approve", description: "Menyetujui atau menolak penawaran harga" },
-  { code: "m4.invoices.read", description: "Melihat daftar dan detail faktur tagihan (invoice)" },
-  { code: "m4.invoices.manage", description: "Menerbitkan faktur tagihan (konversi dari penawaran)" },
-  { code: "m4.orders.read", description: "Melihat daftar dan riwayat pesanan" },
-  { code: "m4.orders.create", description: "Membuat pesanan dari keranjang belanja (checkout)" },
-  { code: "m4.orders.manage", description: "Memproses, menyelesaikan, atau membatalkan pesanan" },
-  { code: "m4.payments.manage", description: "Memulai dan memproses pembayaran tagihan (Midtrans)" },
-  { code: "m4.taxes.manage", description: "Mengatur tarif pajak penjualan" },
-  { code: "m4.reports.read", description: "Melihat ringkasan penjualan dan laporan dashboard" },
+// Data awal hak akses generik: satu modul beserta satu domainnya (satu modul = satu domain).
+// Modul dan domain lain ditambahkan lewat UI Katalog hak akses.
+// Katalog hak akses (slug domain.entitas.aksi) tidak lagi di-seed di sini,
+// karena sekarang didaftarkan modul lewat UI lalu di-acc (status pending -> approved).
+const PERMISSION_MODULES = [
+  { code: "identify-access", name: "Identify & Access Management" },
 ];
 
-const codesOf = (prefix: string) =>
-  PERMISSIONS.filter((p) => p.code.startsWith(prefix)).map((p) => p.code);
-
-// Izin per peran bawaan platform. Kunci = roles.code.
-// Seed ini hanya menambah; izin yang dihapus dari daftar tidak otomatis dicabut dari database.
-const ROLE_GRANTS: Record<string, string[]> = {
-  // Admin partner: semua izin M1 + izin M4 sesuai daftar M4
-  partner: [
-    ...codesOf("m1."),
-    "m4.products.manage",
-    "m4.products.read",
-    "m4.customers.manage",
-    "m4.customers.read",
-    "m4.quotations.manage",
-    "m4.quotations.read",
-    "m4.quotations.approve",
-    "m4.invoices.manage",
-    "m4.invoices.read",
-    "m4.orders.manage",
-    "m4.orders.read",
-    "m4.reports.read",
-  ],
-  // Di daftar M4 kodenya "admin"; di platform ini peran itu adalah "administrator"
-  administrator: codesOf("m4."),
-  customer: [
-    "m4.products.read",
-    "m4.orders.create",
-    "m4.orders.read",
-    "m4.invoices.read",
-    "m4.payments.manage",
-  ],
-};
+const PERMISSION_DOMAINS = [
+  {
+    code: "iam",
+    name: "Identitas dan Akses",
+    description: "Pengelolaan akun, peran, divisi, hak akses, dan audit log",
+    moduleCode: "identify-access",
+  },
+];
 
 async function main() {
   const email = process.env.ADMIN_EMAIL;
@@ -121,34 +77,24 @@ async function main() {
     },
   });
 
-  // Katalog izin: code adalah PK, jadi upsert aman dijalankan berulang
-  for (const p of PERMISSIONS) {
-    const mod = p.code.split(".")[0];
-    await prisma.permission.upsert({
-      where: { code: p.code },
-      update: { module: mod, description: p.description },
-      create: { code: p.code, module: mod, description: p.description },
+  // Urutan penting: modul dulu, baru domain (domain merujuk ke modul lewat FK).
+  // code adalah PK, jadi upsert aman dijalankan berulang. Data yang sudah ada tidak ditimpa.
+  for (const m of PERMISSION_MODULES) {
+    await prisma.permissionModule.upsert({
+      where: { code: m.code },
+      update: {},
+      create: m,
+    });
+  }
+  for (const d of PERMISSION_DOMAINS) {
+    await prisma.permissionDomain.upsert({
+      where: { code: d.code },
+      update: {},
+      create: d,
     });
   }
 
-  // Pemberian izin ke peran bawaan. Cek dulu semua kode ada di katalog (pengaman salah ketik).
-  const known = new Set(PERMISSIONS.map((p) => p.code));
-  for (const [roleCode, codes] of Object.entries(ROLE_GRANTS)) {
-    for (const c of codes) {
-      if (!known.has(c)) {
-        throw new Error(`Izin "${c}" untuk peran "${roleCode}" tidak ada di katalog PERMISSIONS`);
-      }
-    }
-    const role = await prisma.role.findUniqueOrThrow({
-      where: { code: roleCode },
-    });
-    await prisma.rolePermission.createMany({
-      data: codes.map((c) => ({ roleId: role.id, permissionCode: c })),
-      skipDuplicates: true,
-    });
-  }
-
-  console.log("Seeder selesai: role, akun admin awal, dan katalog izin siap.");
+  console.log("Seeder selesai: role, akun admin awal, modul identify-access, dan domain iam siap.");
 }
 
 main()
