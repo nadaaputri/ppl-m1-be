@@ -18,6 +18,7 @@ type Claims struct {
 	UnitUsahaID  *int32   `json:"unit_usaha_id"`
 	IsSuperAdmin bool     `json:"is_super_admin"`
 	jwt.RegisteredClaims
+	Module *string        `json:"module,omitempty"`
 }
 
 type TokenMaker struct {

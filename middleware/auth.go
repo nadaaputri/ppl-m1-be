@@ -97,6 +97,10 @@ func applySessionClaims(c *utils.Claims, s sqlc.GetUserSessionRow, permissions [
 	c.UnitUsahaID = utils.Int32Ptr(s.UnitUsahaID)
 	c.IsSuperAdmin = s.IsSuperAdmin
 	c.Permissions = permissions
+	c.Module = nil
+	if !s.IsSuperAdmin {
+		c.Module = utils.StringPtr(s.AdminModuleCode)
+	}
 }
 
 func RequireRole(roles ...string) gin.HandlerFunc {

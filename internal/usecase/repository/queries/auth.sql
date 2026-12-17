@@ -67,7 +67,8 @@ SELECT
     COALESCE(r.is_active, TRUE)::bool AS role_active,
     u.division_id,
     d.code AS division_code,
-    COALESCE(d.is_active, TRUE)::bool AS division_active
+    COALESCE(d.is_active, TRUE)::bool AS division_active,
+    u.admin_module_code
 FROM users u
 LEFT JOIN roles r ON r.id = u.role_id
 LEFT JOIN divisions d ON d.id = u.division_id
@@ -76,17 +77,22 @@ WHERE u.id = sqlc.arg(id)::int;
 -- name: GetUserPermissionCodes :many
 SELECT permission_code
 FROM (
-    SELECT rp.permission_code
-    FROM users u
+    SELECT rp.permission_code FROM users u
     JOIN role_permissions rp ON rp.role_id = u.role_id
+    JOIN permissions p ON p.code = rp.permission_code AND p.status = 'approved'
     WHERE u.id = sqlc.arg(user_id)::int
-
     UNION
-
-    SELECT dp.permission_code
-    FROM users u
+    SELECT dp.permission_code FROM users u
     JOIN division_permissions dp ON dp.division_id = u.division_id
+    JOIN permissions p ON p.code = dp.permission_code AND p.status = 'approved'
     WHERE u.id = sqlc.arg(user_id)::int
+    UNION
+    SELECT 'iam.permission.submit'::varchar(100) FROM users u
+    WHERE u.id = sqlc.arg(user_id)::int
+      AND (u.is_super_admin OR u.admin_module_code IS NOT NULL)
+    UNION
+    SELECT 'iam.permission.manage'::varchar(100) FROM users u
+    WHERE u.id = sqlc.arg(user_id)::int AND u.is_super_admin
 ) AS effective_permissions
 ORDER BY permission_code;
 

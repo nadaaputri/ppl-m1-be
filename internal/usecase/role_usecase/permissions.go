@@ -21,11 +21,18 @@ func (u *Usecase) ListPermissions(ctx context.Context, in PermissionListInput) (
 	if err != nil {
 		return PermissionListResult{}, err
 	}
+	return PermissionListResult{Items: toPermissions(rows), Total: int(total)}, nil
+}
+
+func toPermissions(rows []sqlc.ListPermissionsRow) []Permission {
 	items := make([]Permission, 0, len(rows))
 	for _, row := range rows {
-		items = append(items, Permission{Code: row.Code, Module: row.Module, Description: row.Description})
+		items = append(items, Permission{
+			Code: row.Code, Module: row.Module,
+			Name: row.Name, Description: row.Description,
+		})
 	}
-	return PermissionListResult{Items: items, Total: int(total)}, nil
+	return items
 }
 
 func (u *Usecase) GetRolePermissions(ctx context.Context, roleID int32) ([]string, error) {

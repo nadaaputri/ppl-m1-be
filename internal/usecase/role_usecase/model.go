@@ -25,7 +25,7 @@ type roleStore interface {
 	ListRoles(context.Context, sqlc.ListRolesParams) ([]sqlc.Role, error)
 	CreateRole(context.Context, sqlc.CreateRoleParams) (sqlc.CreateRoleRow, error)
 	CountPermissions(context.Context) (int64, error)
-	ListPermissions(context.Context, sqlc.ListPermissionsParams) ([]sqlc.Permission, error)
+	ListPermissions(context.Context, sqlc.ListPermissionsParams) ([]sqlc.ListPermissionsRow, error)
 	CountPermissionsByCodes(context.Context, string) (int64, error)
 	GetGlobalRoleByID(context.Context, int32) (sqlc.Role, error)
 	GetRolePermissionCodes(context.Context, int32) ([]string, error)
@@ -64,6 +64,7 @@ type CreateInput struct {
 type Permission struct {
 	Code        string
 	Module      string
+	Name        string
 	Description string
 }
 

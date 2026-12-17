@@ -90,17 +90,22 @@ func (q *Queries) GetUserByEmail(ctx context.Context, email string) (GetUserByEm
 const getUserPermissionCodes = `-- name: GetUserPermissionCodes :many
 SELECT permission_code
 FROM (
-    SELECT rp.permission_code
-    FROM users u
+    SELECT rp.permission_code FROM users u
     JOIN role_permissions rp ON rp.role_id = u.role_id
+    JOIN permissions p ON p.code = rp.permission_code AND p.status = 'approved'
     WHERE u.id = $1::int
-
     UNION
-
-    SELECT dp.permission_code
-    FROM users u
+    SELECT dp.permission_code FROM users u
     JOIN division_permissions dp ON dp.division_id = u.division_id
+    JOIN permissions p ON p.code = dp.permission_code AND p.status = 'approved'
     WHERE u.id = $1::int
+    UNION
+    SELECT 'iam.permission.submit'::varchar(100) FROM users u
+    WHERE u.id = $1::int
+      AND (u.is_super_admin OR u.admin_module_code IS NOT NULL)
+    UNION
+    SELECT 'iam.permission.manage'::varchar(100) FROM users u
+    WHERE u.id = $1::int AND u.is_super_admin
 ) AS effective_permissions
 ORDER BY permission_code
 `
@@ -141,7 +146,8 @@ SELECT
     COALESCE(r.is_active, TRUE)::bool AS role_active,
     u.division_id,
     d.code AS division_code,
-    COALESCE(d.is_active, TRUE)::bool AS division_active
+    COALESCE(d.is_active, TRUE)::bool AS division_active,
+    u.admin_module_code
 FROM users u
 LEFT JOIN roles r ON r.id = u.role_id
 LEFT JOIN divisions d ON d.id = u.division_id
@@ -149,18 +155,19 @@ WHERE u.id = $1::int
 `
 
 type GetUserSessionRow struct {
-	ID             int32
-	Name           string
-	IsActive       bool
-	IsSuperAdmin   bool
-	PartnerID      sql.NullInt32
-	UnitUsahaID    sql.NullInt32
-	RoleID         sql.NullInt32
-	RoleCode       sql.NullString
-	RoleActive     bool
-	DivisionID     sql.NullInt32
-	DivisionCode   sql.NullString
-	DivisionActive bool
+	ID              int32
+	Name            string
+	IsActive        bool
+	IsSuperAdmin    bool
+	PartnerID       sql.NullInt32
+	UnitUsahaID     sql.NullInt32
+	RoleID          sql.NullInt32
+	RoleCode        sql.NullString
+	RoleActive      bool
+	DivisionID      sql.NullInt32
+	DivisionCode    sql.NullString
+	DivisionActive  bool
+	AdminModuleCode sql.NullString
 }
 
 func (q *Queries) GetUserSession(ctx context.Context, id int32) (GetUserSessionRow, error) {
@@ -179,6 +186,7 @@ func (q *Queries) GetUserSession(ctx context.Context, id int32) (GetUserSessionR
 		&i.DivisionID,
 		&i.DivisionCode,
 		&i.DivisionActive,
+		&i.AdminModuleCode,
 	)
 	return i, err
 }
