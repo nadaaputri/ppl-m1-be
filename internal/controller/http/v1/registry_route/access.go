@@ -2,7 +2,6 @@ package registry_route
 
 import (
 	"errors"
-	"log/slog"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
@@ -27,13 +26,15 @@ func ownsModule(c *gin.Context, module string) bool {
 
 func writeError(c *gin.Context, err error) {
 	var field *registry_usecase.FieldError
+	var entries *registry_usecase.EntryErrors
 	switch {
 	case errors.As(err, &field):
 		httpserver.FailFields(c, httpserver.MsgValidation, map[string]string{field.Field: field.Message})
+	case errors.As(err, &entries):
+		writeEntryErrors(c, entries)
 	case errors.Is(err, registry_usecase.ErrModuleNotFound):
 		httpserver.Fail(c, http.StatusNotFound, httpserver.CodeNotFound, "Modul tidak ditemukan")
 	default:
-		slog.Error("operasi registry gagal", "error", err)
-		httpserver.Fail(c, http.StatusInternalServerError, httpserver.CodeInternal, "Terjadi kesalahan pada server")
+		writeReviewError(c, err)
 	}
 }

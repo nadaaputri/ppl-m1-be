@@ -72,6 +72,34 @@ func (q *Queries) CountPermissionsByAction(ctx context.Context) ([]CountPermissi
 	return items, nil
 }
 
+const countRegistryPermissions = `-- name: CountRegistryPermissions :one
+SELECT COUNT(*) FROM permissions p
+WHERE ($1::text IS NULL OR p.code ILIKE $1::text
+       OR p.name ILIKE $1::text OR p.description ILIKE $1::text)
+  AND ($2::text IS NULL OR p.domain_code = $2::text)
+  AND ($3::text IS NULL OR p.module_code = $3::text)
+  AND ($4::text IS NULL OR p.status::text = $4::text)
+`
+
+type CountRegistryPermissionsParams struct {
+	Search     sql.NullString
+	DomainCode sql.NullString
+	ModuleCode sql.NullString
+	Status     sql.NullString
+}
+
+func (q *Queries) CountRegistryPermissions(ctx context.Context, arg CountRegistryPermissionsParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countRegistryPermissions,
+		arg.Search,
+		arg.DomainCode,
+		arg.ModuleCode,
+		arg.Status,
+	)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const createDomain = `-- name: CreateDomain :one
 INSERT INTO permission_domains (code, name, description, module_code)
 VALUES ($1::varchar(30), $2::varchar(100),
@@ -121,6 +149,112 @@ func (q *Queries) CreateModule(ctx context.Context, arg CreateModuleParams) erro
 	return err
 }
 
+const createPendingAction = `-- name: CreatePendingAction :exec
+INSERT INTO permission_actions (code, description, module_code)
+VALUES ($1::varchar(30), $2::varchar(255),
+        $3::varchar(30))
+ON CONFLICT (code) DO NOTHING
+`
+
+type CreatePendingActionParams struct {
+	Code        string
+	Description string
+	ModuleCode  string
+}
+
+func (q *Queries) CreatePendingAction(ctx context.Context, arg CreatePendingActionParams) error {
+	_, err := q.db.ExecContext(ctx, createPendingAction, arg.Code, arg.Description, arg.ModuleCode)
+	return err
+}
+
+const createPermission = `-- name: CreatePermission :one
+INSERT INTO permissions (code, name, description, domain_code, action_code,
+                         module_code, status, reviewed_by, reviewed_at)
+VALUES ($1::varchar(100), $2::varchar(100),
+        $3::text, $4::varchar(30),
+        $5::varchar(30), $6::varchar(30),
+        $7::review_status, $8::int,
+        CASE WHEN $8::int IS NULL THEN NULL ELSE NOW() END)
+RETURNING code, description, action_code, created_at, domain_code, module_code, name, reviewed_at, reviewed_by, status, updated_at
+`
+
+type CreatePermissionParams struct {
+	Code        string
+	Name        string
+	Description string
+	DomainCode  string
+	ActionCode  string
+	ModuleCode  string
+	Status      ReviewStatus
+	ReviewedBy  sql.NullInt32
+}
+
+func (q *Queries) CreatePermission(ctx context.Context, arg CreatePermissionParams) (Permission, error) {
+	row := q.db.QueryRowContext(ctx, createPermission,
+		arg.Code,
+		arg.Name,
+		arg.Description,
+		arg.DomainCode,
+		arg.ActionCode,
+		arg.ModuleCode,
+		arg.Status,
+		arg.ReviewedBy,
+	)
+	var i Permission
+	err := row.Scan(
+		&i.Code,
+		&i.Description,
+		&i.ActionCode,
+		&i.CreatedAt,
+		&i.DomainCode,
+		&i.ModuleCode,
+		&i.Name,
+		&i.ReviewedAt,
+		&i.ReviewedBy,
+		&i.Status,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const getAction = `-- name: GetAction :one
+SELECT code, description, module_code, status, reviewed_by, reviewed_at, created_at FROM permission_actions WHERE code = $1::varchar(30) FOR UPDATE
+`
+
+func (q *Queries) GetAction(ctx context.Context, code string) (PermissionAction, error) {
+	row := q.db.QueryRowContext(ctx, getAction, code)
+	var i PermissionAction
+	err := row.Scan(
+		&i.Code,
+		&i.Description,
+		&i.ModuleCode,
+		&i.Status,
+		&i.ReviewedBy,
+		&i.ReviewedAt,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
+const getDomain = `-- name: GetDomain :one
+SELECT code, name, description, module_code, status, created_at, updated_at FROM permission_domains WHERE code = $1::varchar(30)
+`
+
+func (q *Queries) GetDomain(ctx context.Context, code string) (PermissionDomain, error) {
+	row := q.db.QueryRowContext(ctx, getDomain, code)
+	var i PermissionDomain
+	err := row.Scan(
+		&i.Code,
+		&i.Name,
+		&i.Description,
+		&i.ModuleCode,
+		&i.Status,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const getModule = `-- name: GetModule :one
 SELECT code, name, created_at, updated_at FROM permission_modules WHERE code = $1::varchar(30)
 `
@@ -132,6 +266,29 @@ func (q *Queries) GetModule(ctx context.Context, code string) (PermissionModule,
 		&i.Code,
 		&i.Name,
 		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const getPermission = `-- name: GetPermission :one
+SELECT code, description, action_code, created_at, domain_code, module_code, name, reviewed_at, reviewed_by, status, updated_at FROM permissions WHERE code = $1::varchar(100) FOR UPDATE
+`
+
+func (q *Queries) GetPermission(ctx context.Context, code string) (Permission, error) {
+	row := q.db.QueryRowContext(ctx, getPermission, code)
+	var i Permission
+	err := row.Scan(
+		&i.Code,
+		&i.Description,
+		&i.ActionCode,
+		&i.CreatedAt,
+		&i.DomainCode,
+		&i.ModuleCode,
+		&i.Name,
+		&i.ReviewedAt,
+		&i.ReviewedBy,
+		&i.Status,
 		&i.UpdatedAt,
 	)
 	return i, err
@@ -321,6 +478,81 @@ func (q *Queries) ListPermissionIndex(ctx context.Context) ([]ListPermissionInde
 	return items, nil
 }
 
+const listRegistryPermissions = `-- name: ListRegistryPermissions :many
+SELECT p.code, p.name, p.description, p.domain_code, p.module_code, p.status,
+  p.created_at, p.updated_at,
+  (SELECT COUNT(*) FROM role_permissions rp WHERE rp.permission_code = p.code)::int AS role_count
+FROM permissions p
+WHERE ($1::text IS NULL OR p.code ILIKE $1::text
+       OR p.name ILIKE $1::text OR p.description ILIKE $1::text)
+  AND ($2::text IS NULL OR p.domain_code = $2::text)
+  AND ($3::text IS NULL OR p.module_code = $3::text)
+  AND ($4::text IS NULL OR p.status::text = $4::text)
+ORDER BY p.code
+LIMIT $6::int OFFSET $5::int
+`
+
+type ListRegistryPermissionsParams struct {
+	Search     sql.NullString
+	DomainCode sql.NullString
+	ModuleCode sql.NullString
+	Status     sql.NullString
+	PageOffset int32
+	PageLimit  int32
+}
+
+type ListRegistryPermissionsRow struct {
+	Code        string
+	Name        string
+	Description string
+	DomainCode  string
+	ModuleCode  string
+	Status      ReviewStatus
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+	RoleCount   int32
+}
+
+func (q *Queries) ListRegistryPermissions(ctx context.Context, arg ListRegistryPermissionsParams) ([]ListRegistryPermissionsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listRegistryPermissions,
+		arg.Search,
+		arg.DomainCode,
+		arg.ModuleCode,
+		arg.Status,
+		arg.PageOffset,
+		arg.PageLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListRegistryPermissionsRow
+	for rows.Next() {
+		var i ListRegistryPermissionsRow
+		if err := rows.Scan(
+			&i.Code,
+			&i.Name,
+			&i.Description,
+			&i.DomainCode,
+			&i.ModuleCode,
+			&i.Status,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.RoleCount,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const logRegistry = `-- name: LogRegistry :exec
 INSERT INTO audit_logs (user_id, action, resource, old_value, new_value,
                         ip_address, actor_name, actor_email)
@@ -350,6 +582,56 @@ func (q *Queries) LogRegistry(ctx context.Context, arg LogRegistryParams) error 
 		arg.IpAddress,
 		arg.ActorID,
 	)
+	return err
+}
+
+const rejectPermissionsByAction = `-- name: RejectPermissionsByAction :exec
+UPDATE permissions SET status = 'rejected',
+  reviewed_by = $1::int, reviewed_at = NOW(), updated_at = NOW()
+WHERE action_code = $2::varchar(30) AND status = 'pending'
+`
+
+type RejectPermissionsByActionParams struct {
+	ReviewedBy int32
+	ActionCode string
+}
+
+func (q *Queries) RejectPermissionsByAction(ctx context.Context, arg RejectPermissionsByActionParams) error {
+	_, err := q.db.ExecContext(ctx, rejectPermissionsByAction, arg.ReviewedBy, arg.ActionCode)
+	return err
+}
+
+const reviewAction = `-- name: ReviewAction :exec
+UPDATE permission_actions SET status = $1::review_status,
+  reviewed_by = $2::int, reviewed_at = NOW()
+WHERE code = $3::varchar(30)
+`
+
+type ReviewActionParams struct {
+	Status     ReviewStatus
+	ReviewedBy int32
+	Code       string
+}
+
+func (q *Queries) ReviewAction(ctx context.Context, arg ReviewActionParams) error {
+	_, err := q.db.ExecContext(ctx, reviewAction, arg.Status, arg.ReviewedBy, arg.Code)
+	return err
+}
+
+const reviewPermission = `-- name: ReviewPermission :exec
+UPDATE permissions SET status = $1::review_status,
+  reviewed_by = $2::int, reviewed_at = NOW(), updated_at = NOW()
+WHERE code = $3::varchar(100)
+`
+
+type ReviewPermissionParams struct {
+	Status     ReviewStatus
+	ReviewedBy int32
+	Code       string
+}
+
+func (q *Queries) ReviewPermission(ctx context.Context, arg ReviewPermissionParams) error {
+	_, err := q.db.ExecContext(ctx, reviewPermission, arg.Status, arg.ReviewedBy, arg.Code)
 	return err
 }
 

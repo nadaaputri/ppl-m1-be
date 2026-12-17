@@ -62,3 +62,64 @@ SELECT u.id, sqlc.arg(action)::varchar(80), sqlc.arg(resource)::varchar(50),
        sqlc.narg(ip_address)::varchar(45), u.name, u.email
 FROM users u
 WHERE u.id = sqlc.arg(actor_id)::int;
+
+-- name: GetDomain :one
+SELECT * FROM permission_domains WHERE code = sqlc.arg(code)::varchar(30);
+
+-- name: GetAction :one
+SELECT * FROM permission_actions WHERE code = sqlc.arg(code)::varchar(30) FOR UPDATE;
+
+-- name: GetPermission :one
+SELECT * FROM permissions WHERE code = sqlc.arg(code)::varchar(100) FOR UPDATE;
+
+-- name: CreatePendingAction :exec
+INSERT INTO permission_actions (code, description, module_code)
+VALUES (sqlc.arg(code)::varchar(30), sqlc.arg(description)::varchar(255),
+        sqlc.arg(module_code)::varchar(30))
+ON CONFLICT (code) DO NOTHING;
+
+-- name: CreatePermission :one
+INSERT INTO permissions (code, name, description, domain_code, action_code,
+                         module_code, status, reviewed_by, reviewed_at)
+VALUES (sqlc.arg(code)::varchar(100), sqlc.arg(name)::varchar(100),
+        sqlc.arg(description)::text, sqlc.arg(domain_code)::varchar(30),
+        sqlc.arg(action_code)::varchar(30), sqlc.arg(module_code)::varchar(30),
+        sqlc.arg(status)::review_status, sqlc.narg(reviewed_by)::int,
+        CASE WHEN sqlc.narg(reviewed_by)::int IS NULL THEN NULL ELSE NOW() END)
+RETURNING *;
+
+-- name: ReviewPermission :exec
+UPDATE permissions SET status = sqlc.arg(status)::review_status,
+  reviewed_by = sqlc.arg(reviewed_by)::int, reviewed_at = NOW(), updated_at = NOW()
+WHERE code = sqlc.arg(code)::varchar(100);
+
+-- name: ReviewAction :exec
+UPDATE permission_actions SET status = sqlc.arg(status)::review_status,
+  reviewed_by = sqlc.arg(reviewed_by)::int, reviewed_at = NOW()
+WHERE code = sqlc.arg(code)::varchar(30);
+
+-- name: RejectPermissionsByAction :exec
+UPDATE permissions SET status = 'rejected',
+  reviewed_by = sqlc.arg(reviewed_by)::int, reviewed_at = NOW(), updated_at = NOW()
+WHERE action_code = sqlc.arg(action_code)::varchar(30) AND status = 'pending';
+
+-- name: CountRegistryPermissions :one
+SELECT COUNT(*) FROM permissions p
+WHERE (sqlc.narg(search)::text IS NULL OR p.code ILIKE sqlc.narg(search)::text
+       OR p.name ILIKE sqlc.narg(search)::text OR p.description ILIKE sqlc.narg(search)::text)
+  AND (sqlc.narg(domain_code)::text IS NULL OR p.domain_code = sqlc.narg(domain_code)::text)
+  AND (sqlc.narg(module_code)::text IS NULL OR p.module_code = sqlc.narg(module_code)::text)
+  AND (sqlc.narg(status)::text IS NULL OR p.status::text = sqlc.narg(status)::text);
+
+-- name: ListRegistryPermissions :many
+SELECT p.code, p.name, p.description, p.domain_code, p.module_code, p.status,
+  p.created_at, p.updated_at,
+  (SELECT COUNT(*) FROM role_permissions rp WHERE rp.permission_code = p.code)::int AS role_count
+FROM permissions p
+WHERE (sqlc.narg(search)::text IS NULL OR p.code ILIKE sqlc.narg(search)::text
+       OR p.name ILIKE sqlc.narg(search)::text OR p.description ILIKE sqlc.narg(search)::text)
+  AND (sqlc.narg(domain_code)::text IS NULL OR p.domain_code = sqlc.narg(domain_code)::text)
+  AND (sqlc.narg(module_code)::text IS NULL OR p.module_code = sqlc.narg(module_code)::text)
+  AND (sqlc.narg(status)::text IS NULL OR p.status::text = sqlc.narg(status)::text)
+ORDER BY p.code
+LIMIT sqlc.arg(page_limit)::int OFFSET sqlc.arg(page_offset)::int;
