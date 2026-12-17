@@ -4,7 +4,7 @@ Backend REST API untuk **Modul 1: Manajemen Pengguna dan Hak Akses**
 pada platform Araya Business Hub.
 
 M1 menyediakan layanan autentikasi terpusat, profil pengguna,
-pengelolaan akun, role, katalog permission, division, dan audit log.
+pengelolaan akun, role, registry hak akses lintas modul, division, dan audit log.
 Modul lain menggunakan token yang diterbitkan M1 dan bertanggung jawab
 memeriksa hak akses pada endpoint bisnis milik modul masing-masing.
 
@@ -24,6 +24,7 @@ memeriksa hak akses pada endpoint bisnis milik modul masing-masing.
 -   [Database dan SQLC](#database-dan-sqlc)
 -   [Arsitektur dan Alur Autentikasi](#arsitektur-dan-alur-autentikasi)
 -   [Authorization](#authorization)
+-   [Registry Hak Akses](#registry-hak-akses)
 -   [Daftar Endpoint](#daftar-endpoint)
 -   [Format Request dan Response](#format-request-dan-response)
 -   [Audit Log](#audit-log)
@@ -43,11 +44,14 @@ Fokus backend M1:
 4.  Pembuatan, pembacaan, pembaruan, aktivasi, dan deaktivasi akun
     sesuai route yang tersedia.
 5.  Pengelolaan role global.
-6.  Pengambilan katalog permission.
+6.  Pengambilan katalog permission (hanya yang berstatus approved).
 7.  Penetapan permission ke role.
 8.  Pengelolaan division global.
 9.  Pencatatan dan pembacaan audit log.
 10. Health check dan readiness check.
+11. Registry hak akses: modul pengaju, domain, aksi kustom, dan hak
+    akses berformat `domain.entitas.aksi`, dengan persetujuan Super
+    Admin.
 
 M1 merupakan pemilik autentikasi dan data akun platform. M1 bukan
 pemilik utama data partner maupun unit usaha. `partner_id` dan
@@ -499,7 +503,8 @@ Token yang dibuat `internal/usecase/utils/token.go` memuat klaim:
   `user_id`          ID pengguna M1.
   `name`             Nama pengguna.
   `role`             Kode role pengguna.
-  `permissions`      Daftar permission role yang diambil saat login.
+  `permissions`      Slug hak akses efektif (role dan division, hanya
+                     yang approved) yang diambil saat login.
   `division`         Kode division atau `null`.
   `partner_id`       ID partner atau `null`.
   `unit_usaha_id`    ID unit usaha atau `null`.
@@ -515,8 +520,13 @@ secret/validasi token yang disepakati bersama.
 ### Endpoint profil
 
 `GET /api/m1/v1/me` mengembalikan subset klaim profil: `user_id`,
-`name`, `role`, `division`, `partner_id`, `unit_usaha_id`, dan
-`is_super_admin`.
+`name`, `role`, `division`, `partner_id`, `unit_usaha_id`,
+`is_super_admin`, `module` (kode modul bila akun admin modul, selain
+itu `null`), dan `permissions` (array slug, `[]` bila kosong).
+
+`permissions` memuat `iam.permission.submit` untuk Super Admin dan
+admin modul, serta `iam.permission.manage` untuk Super Admin. Kedua
+slug ini ditambahkan oleh query, bukan dari tabel `permissions`.
 
 ## Authorization
 
@@ -574,6 +584,13 @@ Middleware yang tersedia pada source code:
   `/roles` dan turunannya             JWT valid dan Super Admin.
 
   `/permissions`                      JWT valid dan Super Admin.
+
+  `/permission-registry/*`            JWT valid dan permission
+                                      `iam.permission.submit` (Super
+                                      Admin dan admin modul). Modul,
+                                      persetujuan hak akses, dan
+                                      persetujuan aksi khusus Super
+                                      Admin.
 
   `/divisions`                        JWT valid dan Super Admin.
 
@@ -858,8 +875,87 @@ Contoh mengganti permission role:
 Array `permission_codes` kosong diperbolehkan untuk menghapus seluruh
 penetapan permission pada role.
 
-Katalog permission hanya dapat dibaca melalui `GET /permissions`.
-Penambahan permission baru bukan operasi yang disediakan endpoint ini.
+`GET /permissions` hanya menampilkan hak akses berstatus `approved`.
+Permission baru didaftarkan lewat registry (bagian berikut). Role hanya
+menerima slug `approved`; slug yang tidak ada, `pending`, atau
+`rejected` ditolak 422.
+
+### Registry hak akses
+
+Mengikuti Kontrak Standar Slug RBAC v1.2. Semua route berada di bawah
+`/permission-registry` dan memerlukan permission
+`iam.permission.submit`.
+
+  Method   Endpoint                               Akses
+  -------- -------------------------------------- ---------------------
+  GET      `/reference`                           Super Admin, admin modul
+  GET      `/permissions`                         Super Admin, admin modul
+  POST     `/permissions`                         Super Admin, admin modul
+  POST     `/permissions/{slug}/approve`          Super Admin
+  POST     `/permissions/{slug}/reject`           Super Admin
+  POST     `/domains`                             Super Admin, admin modul
+  POST     `/modules`                             Super Admin
+  PATCH    `/modules/{code}`                      Super Admin
+  POST     `/actions/{code}/approve`              Super Admin
+  POST     `/actions/{code}/reject`               Super Admin
+
+Aturan penting:
+
+-   **Admin modul** adalah akun yang ditunjuk Super Admin lewat
+    `admin_user_id` saat membuat atau mengubah modul. Ia hanya boleh
+    mengelola data modulnya sendiri (selain itu 403) dan tidak bisa
+    membuka `/users`, `/roles`, `/divisions`, atau `/audit-logs`.
+-   **Status hak akses:** ajuan admin modul selalu `pending` sampai
+    Super Admin menyetujui. Pendaftaran Super Admin dengan aksi standar
+    atau aksi kustom yang sudah disetujui langsung `approved`. Hanya
+    `approved` yang boleh dipasang ke role dan masuk JWT.
+-   **Aksi:** 25 aksi standar kontrak langsung boleh dipakai (disimpan
+    sebagai konstanta di kode). Aksi kustom yang belum dikenal otomatis
+    diusulkan (`pending`) dan harus disetujui Super Admin. Menyetujui
+    aksi tidak ikut menyetujui hak akses, sedangkan menolak aksi ikut
+    menolak hak akses `pending` yang memakainya. Sinonim seperti `read`
+    atau `remove` ditolak.
+-   **Domain:** satu modul satu domain, langsung `active`. Ditolak bila
+    berupa kode modul, nama layanan, atau alias (`auth`, `tenant`,
+    `finance`, `catalog`).
+-   **Registrasi atomik:** maksimal 100 entri per request. Bila satu
+    entri gagal, tidak ada yang tersimpan. Galat per entri memakai key
+    `permissions.{index}.slug`. Field `version` pada payload diabaikan.
+-   Seluruh perubahan dicatat di audit log (`PERMISSION_REGISTERED`,
+    `PERMISSION_REVIEWED`, `PERMISSION_ACTION_REVIEWED`,
+    `PERMISSION_MODULE_CREATED/UPDATED`,
+    `PERMISSION_DOMAIN_CREATED`).
+
+Contoh mendaftarkan hak akses:
+
+``` json
+{
+  "version": "1.0",
+  "module": "logistics-management",
+  "permissions": [
+    {
+      "slug": "logistics.shipment.view",
+      "name": "View Shipment",
+      "description": "Melihat daftar pengiriman",
+      "domain": "logistics"
+    },
+    {
+      "slug": "logistics.shipment.dispatch",
+      "name": "Dispatch Shipment",
+      "description": "Memberangkatkan pengiriman",
+      "domain": "logistics",
+      "action_description": "Memberangkatkan barang ke kurir"
+    }
+  ]
+}
+```
+
+Urutan pemakaian: Super Admin membuat akun lalu modul
+(`POST /modules`), admin modul mendaftarkan domain lalu hak akses,
+Super Admin menyetujui, kemudian memasang hak akses ke role lewat
+`PUT /roles/{id}/permissions`. Perubahan berlaku pada request
+berikutnya karena sesi dibaca ulang dari database, tetapi klaim pada
+token yang sudah terbit baru berubah setelah login ulang.
 
 ### Divisions
 
@@ -1185,9 +1281,8 @@ belum ada.
 2.  **Permission route:** permission role dimasukkan ke JWT, dan helper
     `RequirePermission` tersedia. Namun pemasangan middleware permission
     pada seluruh endpoint belum selesai.
-3.  **Permission division:** tabel `division_permissions` tersedia pada
-    schema, tetapi query login saat ini hanya mengambil permission dari
-    `role_permissions`.
+3.  **Permission division:** query izin efektif sudah menggabungkan
+    `division_permissions`, tetapi belum ada endpoint untuk mengisinya.
 4.  **Pembatasan division:** helper `RequireDivision` tersedia, tetapi
     belum dipasang pada seluruh route bisnis yang membutuhkan pembatasan
     division.
@@ -1206,12 +1301,8 @@ belum ada.
 9.  **Pencabutan token hanya berlaku di M1.** Modul lain yang memverifikasi
     JWT sendiri tetap menerima token yang sudah di-logout sampai `exp`,
     kecuali memanggil `GET /me`.
-
-## Acuan
-
--   Product Requirements Document (PRD) Modul M1 --- revisi 10 November
-    2026.
--   Aturan Pengembangan Backend Modul M1.
--   Panduan API Bersama v1.0 (draf), 28 Oktober 2026.
--   Source code, route, handler, usecase, query SQL, migration, dan
-    konfigurasi repository BE Araya.
+10. **Registry hak akses:** belum tersedia ubah nama/deskripsi dan hapus
+    hak akses, usulan aksi kustom lewat endpoint tersendiri (aksi hanya
+    diusulkan lewat pendaftaran hak akses), serta penangguhan domain.
+    Slug M1 (`iam.user.view`, dst.) belum di-seed; seed hanya membuat
+    modul `identify-access` dan domain `iam`.
