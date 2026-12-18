@@ -27,6 +27,8 @@ type meResponse struct {
 	PartnerID    *int32  `json:"partner_id"`
 	UnitUsahaID  *int32  `json:"unit_usaha_id"`
 	IsSuperAdmin bool    `json:"is_super_admin"`
+	Module      *string  `json:"module"`
+	Permissions []string `json:"permissions"`
 }
 
 type changePasswordRequest struct {
@@ -48,6 +50,8 @@ func toMeResponse(c *utils.Claims) meResponse {
 		PartnerID:    c.PartnerID,
 		UnitUsahaID:  c.UnitUsahaID,
 		IsSuperAdmin: c.IsSuperAdmin,
+		Module:       c.Module,
+		Permissions:  append([]string{}, c.Permissions...),
 	}
 }
 

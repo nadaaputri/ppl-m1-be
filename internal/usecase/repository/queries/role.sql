@@ -73,25 +73,21 @@ FROM created
 CROSS JOIN (SELECT COUNT(*) FROM logged) AS audit_saved;
 
 -- name: CountPermissions :one
-SELECT COUNT(*)
-FROM permissions;
+SELECT COUNT(*) FROM permissions WHERE status = 'approved';
 
 -- name: ListPermissions :many
-SELECT code, module, description
+SELECT code, module_code AS module, name, description
 FROM permissions
-ORDER BY module, code
+WHERE status = 'approved'
+ORDER BY module_code, code
 LIMIT sqlc.arg(page_limit)::int
 OFFSET sqlc.arg(page_offset)::int;
 
 -- name: CountPermissionsByCodes :one
 SELECT COUNT(*)
 FROM permissions
-WHERE code = ANY(
-    string_to_array(
-        NULLIF(sqlc.arg(permission_codes)::text, ''),
-        ','
-    )
-);
+WHERE status = 'approved'
+  AND code = ANY(string_to_array(NULLIF(sqlc.arg(permission_codes)::text, ''), ','));
 
 -- name: GetGlobalRoleByID :one
 SELECT * FROM roles WHERE id = sqlc.arg(id)::int;

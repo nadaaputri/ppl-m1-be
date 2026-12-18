@@ -90,7 +90,7 @@ func (h *Handler) writeError(c *gin.Context, err error) {
 }
 
 func (h *Handler) writePermissionError(c *gin.Context, err error) {
-	message := "Permission tidak terdaftar"
+	message := "Permission tidak terdaftar atau belum disetujui"
 	if errors.Is(err, role_usecase.ErrDuplicatePermission) {
 		message = "Terdapat kode permission duplikat"
 	}

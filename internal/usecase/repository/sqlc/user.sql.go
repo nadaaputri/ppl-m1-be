@@ -65,7 +65,7 @@ WITH created AS (
         $7::int,
         $8::int
     )
-    RETURNING email, password_hash, name, is_active, created_at, updated_at, unit_usaha_id, id, division_id, role_id, partner_id, is_super_admin, created_by, deactivated_at
+    RETURNING email, password_hash, name, is_active, created_at, updated_at, unit_usaha_id, id, division_id, role_id, partner_id, is_super_admin, created_by, deactivated_at, admin_module_code
 ),
 logged AS (
     INSERT INTO audit_logs (
@@ -94,7 +94,7 @@ logged AS (
     LEFT JOIN users actor ON actor.id = created.created_by
     RETURNING id
 )
-SELECT created.email, created.password_hash, created.name, created.is_active, created.created_at, created.updated_at, created.unit_usaha_id, created.id, created.division_id, created.role_id, created.partner_id, created.is_super_admin, created.created_by, created.deactivated_at
+SELECT created.email, created.password_hash, created.name, created.is_active, created.created_at, created.updated_at, created.unit_usaha_id, created.id, created.division_id, created.role_id, created.partner_id, created.is_super_admin, created.created_by, created.deactivated_at, created.admin_module_code
 FROM created
 CROSS JOIN (SELECT COUNT(*) FROM logged) AS audit_saved
 `
@@ -113,20 +113,21 @@ type CreateAccountParams struct {
 }
 
 type CreateAccountRow struct {
-	Email         string
-	PasswordHash  string
-	Name          string
-	IsActive      bool
-	CreatedAt     time.Time
-	UpdatedAt     time.Time
-	UnitUsahaID   sql.NullInt32
-	ID            int32
-	DivisionID    sql.NullInt32
-	RoleID        sql.NullInt32
-	PartnerID     sql.NullInt32
-	IsSuperAdmin  bool
-	CreatedBy     sql.NullInt32
-	DeactivatedAt sql.NullTime
+	Email           string
+	PasswordHash    string
+	Name            string
+	IsActive        bool
+	CreatedAt       time.Time
+	UpdatedAt       time.Time
+	UnitUsahaID     sql.NullInt32
+	ID              int32
+	DivisionID      sql.NullInt32
+	RoleID          sql.NullInt32
+	PartnerID       sql.NullInt32
+	IsSuperAdmin    bool
+	CreatedBy       sql.NullInt32
+	DeactivatedAt   sql.NullTime
+	AdminModuleCode sql.NullString
 }
 
 func (q *Queries) CreateAccount(ctx context.Context, arg CreateAccountParams) (CreateAccountRow, error) {
@@ -158,6 +159,7 @@ func (q *Queries) CreateAccount(ctx context.Context, arg CreateAccountParams) (C
 		&i.IsSuperAdmin,
 		&i.CreatedBy,
 		&i.DeactivatedAt,
+		&i.AdminModuleCode,
 	)
 	return i, err
 }

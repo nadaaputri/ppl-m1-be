@@ -2,11 +2,11 @@ openapi: 3.0.3
 
 info:
   title: Araya Business Hub - API Modul M1
-  version: 1.2.1
+  version: 1.3.0
   description: |
     Dokumentasi REST API Backend Modul 1 (M1) Araya Business Hub.
     M1 menyediakan autentikasi terpusat, profil pengguna, pengelolaan akun,
-    role, katalog permission, division, dan audit log.
+    role, katalog permission, registry hak akses lintas modul, division, dan audit log.
 
     Semua endpoint resource M1 menggunakan prefix /api/m1/v1.
     Autentikasi pengguna menggunakan JWT Bearer HS256 dengan masa berlaku 8 jam.
@@ -34,7 +34,9 @@ tags:
   - name: Roles
     description: Pengelolaan role platform dan penetapan permission
   - name: Permissions
-    description: Katalog permission yang tersedia di M1
+    description: Katalog permission berstatus approved yang bisa dipasang ke role
+  - name: Permission Registry
+    description: Pendaftaran modul, domain, aksi, dan hak akses (slug domain.entitas.aksi) oleh admin modul, serta peninjauan oleh Super Admin
   - name: Divisions
     description: Pengelolaan master division platform
   - name: Audit Logs
@@ -222,7 +224,10 @@ paths:
       description: |
         Mengembalikan klaim profil dari JWT yang telah divalidasi.
         Field division, partner_id, dan unit_usaha_id dapat bernilai null.
-        Respons profil ini tidak mengembalikan array permissions.
+        Field module berisi kode modul bila akun adalah admin modul, selain itu null.
+        Field permissions berisi slug hak akses efektif (role dan division, hanya yang approved),
+        ditambah iam.permission.submit untuk Super Admin dan admin modul, serta
+        iam.permission.manage untuk Super Admin. Tanpa hak akses nilainya [], bukan null.
         Token yang sudah dicabut melalui logout ditolak dengan 401.
       operationId: getCurrentUser
       security:
@@ -244,6 +249,10 @@ paths:
                   partner_id: null
                   unit_usaha_id: null
                   is_super_admin: true
+                  module: null
+                  permissions:
+                    - iam.permission.manage
+                    - iam.permission.submit
         '401':
           $ref: '#/components/responses/Unauthenticated'
 
@@ -767,7 +776,8 @@ paths:
       summary: Membuat role global
       description: |
         Hanya Super Admin. Role dibuat sebagai role global (partner_id NULL).
-        permission_codes berisi kode dari katalog permission yang sudah ada.
+        permission_codes berisi slug hak akses berstatus approved.
+        Slug yang belum ada atau masih pending/rejected ditolak 422.
         Kode role sistem tertentu dicadangkan dan tidak dapat dibuat ulang.
       operationId: createRole
       security:
@@ -783,8 +793,8 @@ paths:
               name: Supervisor Gudang
               description: Mengelola aktivitas gudang
               permission_codes:
-                - m1.users.read
-                - m1.audit.read
+                - iam.user.view
+                - iam.audit-log.view
       responses:
         '201':
           description: Role berhasil dibuat
@@ -831,7 +841,7 @@ paths:
                       code: VALIDATION_ERROR
                       message: Data yang dikirim tidak valid
                       fields:
-                        permission_codes: Permission tidak terdaftar
+                        permission_codes: Permission tidak terdaftar atau belum disetujui
         '500':
           $ref: '#/components/responses/InternalError'
 
@@ -856,8 +866,8 @@ paths:
                 data:
                   role_id: 4
                   permission_codes:
-                    - m1.users.read
-                    - m1.audit.read
+                    - iam.user.view
+                    - iam.audit-log.view
         '400':
           $ref: '#/components/responses/InvalidParameter'
         '401':
@@ -888,8 +898,8 @@ paths:
               assign:
                 value:
                   permission_codes:
-                    - m1.users.read
-                    - m1.audit.read
+                    - iam.user.view
+                    - iam.audit-log.view
               clear:
                 value:
                   permission_codes: []
@@ -922,7 +932,7 @@ paths:
                       code: VALIDATION_ERROR
                       message: Data yang dikirim tidak valid
                       fields:
-                        permission_codes: Permission tidak terdaftar
+                        permission_codes: Permission tidak terdaftar atau belum disetujui
                 duplicatePermission:
                   value:
                     success: false
@@ -939,8 +949,9 @@ paths:
       tags: [Permissions]
       summary: Melihat katalog permission
       description: |
-        Hanya Super Admin. Endpoint hanya membaca katalog permission yang sudah tersedia.
-        Tidak ada endpoint publik untuk mendaftarkan permission baru.
+        Hanya Super Admin. Mengembalikan hak akses berstatus approved saja (yang boleh dipasang
+        ke role). Untuk mendaftarkan hak akses baru dan melihat semua status, pakai
+        /permission-registry/permissions.
       operationId: listPermissions
       security:
         - BearerAuth: []
@@ -960,6 +971,386 @@ paths:
           $ref: '#/components/responses/Unauthenticated'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /permission-registry/reference:
+    get:
+      tags: [Permission Registry]
+      summary: Mengambil data acuan registry hak akses
+      description: |
+        Satu panggilan untuk dropdown dan validasi form: modul, domain, aksi (25 aksi standar
+        ditambah aksi kustom), dan indeks slug. Tanpa paginasi.
+        Akses: Super Admin dan admin modul (permission iam.permission.submit).
+      operationId: getRegistryReference
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Data acuan registry
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RegistryReferenceSuccess'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /permission-registry/permissions:
+    get:
+      tags: [Permission Registry]
+      summary: Daftar hak akses terdaftar (semua status)
+      description: |
+        Super Admin dan admin modul. Admin modul boleh melihat seluruh katalog agar memakai
+        ulang slug yang sudah ada. Urutan berdasarkan slug A-Z. Parameter kosong diabaikan.
+      operationId: listRegistryPermissions
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PerPage'
+        - name: q
+          in: query
+          description: Cari di slug, nama, atau deskripsi
+          schema:
+            type: string
+        - name: domain
+          in: query
+          schema:
+            type: string
+        - name: module
+          in: query
+          schema:
+            type: string
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [pending, approved, rejected]
+      responses:
+        '200':
+          description: Daftar hak akses
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RegistryPermissionListSuccess'
+        '400':
+          $ref: '#/components/responses/InvalidParameter'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    post:
+      tags: [Permission Registry]
+      summary: Mendaftarkan hak akses (satuan atau massal)
+      description: |
+        Maksimal 100 entri per request. Bersifat atomik: bila satu entri gagal, tidak ada yang
+        tersimpan. Field version pada payload diabaikan.
+
+        Status awal:
+        - Diajukan admin modul: selalu pending sampai Super Admin menyetujui.
+        - Didaftarkan Super Admin dengan aksi standar atau aksi kustom yang sudah disetujui:
+          langsung approved.
+        - Aksi kustom yang belum dikenal otomatis diusulkan (pending) memakai action_description,
+          dan hak aksesnya ikut pending.
+
+        Admin modul hanya boleh mengisi module dengan modulnya sendiri (selain itu 403).
+        Hanya hak akses berstatus approved yang bisa dipasang ke role dan masuk JWT.
+      operationId: registerPermissions
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterPermissionsRequest'
+            example:
+              version: "1.0"
+              module: logistics-management
+              permissions:
+                - slug: logistics.shipment.view
+                  name: View Shipment
+                  description: Melihat daftar pengiriman
+                  domain: logistics
+                - slug: logistics.shipment.dispatch
+                  name: Dispatch Shipment
+                  description: Memberangkatkan pengiriman
+                  domain: logistics
+                  action_description: Memberangkatkan barang ke kurir
+      responses:
+        '201':
+          description: Hak akses terdaftar
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RegisterPermissionsSuccess'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          description: Ada slug yang sudah terdaftar
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationErrorResponse'
+              example:
+                success: false
+                error:
+                  code: PERMISSION_CONFLICT
+                  message: Sebagian slug sudah terdaftar
+                  fields:
+                    permissions.0.slug: Slug sudah terdaftar
+        '422':
+          description: |
+            Payload tidak sesuai kontrak. Galat per entri memakai key permissions.{index}.slug
+            (index mulai 0); galat modul memakai key module.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationErrorResponse'
+              example:
+                success: false
+                error:
+                  code: VALIDATION_ERROR
+                  message: Payload tidak sesuai kontrak hak akses
+                  fields:
+                    permissions.1.slug: Aksi ini sinonim, gunakan delete
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /permission-registry/permissions/{slug}/approve:
+    post:
+      tags: [Permission Registry]
+      summary: Menyetujui hak akses yang menunggu
+      description: |
+        Hanya Super Admin. Hak akses harus berstatus pending. Bila memakai aksi kustom,
+        aksinya harus sudah approved (409 ACTION_NOT_APPROVED). Slug memuat titik dan dikirim
+        apa adanya di path.
+      operationId: approvePermission
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/SlugPath'
+      responses:
+        '200':
+          $ref: '#/components/responses/ReviewOk'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/RegistryNotFound'
+        '409':
+          $ref: '#/components/responses/ReviewConflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /permission-registry/permissions/{slug}/reject:
+    post:
+      tags: [Permission Registry]
+      summary: Menolak hak akses yang menunggu
+      description: Hanya Super Admin. Hak akses harus berstatus pending.
+      operationId: rejectPermission
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/SlugPath'
+      responses:
+        '200':
+          $ref: '#/components/responses/ReviewOk'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/RegistryNotFound'
+        '409':
+          $ref: '#/components/responses/ReviewConflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /permission-registry/actions/{code}/approve:
+    post:
+      tags: [Permission Registry]
+      summary: Menyetujui aksi kustom
+      description: |
+        Hanya Super Admin. Aksi harus berstatus pending. Menyetujui aksi tidak ikut menyetujui
+        hak akses yang memakainya; hak akses ditinjau satu per satu.
+      operationId: approveAction
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/ActionCodePath'
+      responses:
+        '200':
+          $ref: '#/components/responses/ReviewOk'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/RegistryNotFound'
+        '409':
+          $ref: '#/components/responses/ReviewConflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /permission-registry/actions/{code}/reject:
+    post:
+      tags: [Permission Registry]
+      summary: Menolak aksi kustom
+      description: |
+        Hanya Super Admin. Penolakan bersifat final, dan hak akses pending yang memakai aksi
+        ini ikut berstatus rejected (dalam satu transaksi).
+      operationId: rejectAction
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/ActionCodePath'
+      responses:
+        '200':
+          $ref: '#/components/responses/ReviewOk'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/RegistryNotFound'
+        '409':
+          $ref: '#/components/responses/ReviewConflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /permission-registry/domains:
+    post:
+      tags: [Permission Registry]
+      summary: Mendaftarkan domain bisnis
+      description: |
+        Super Admin (modul apa pun) atau admin modul (modulnya sendiri). Domain langsung aktif.
+        Satu modul hanya boleh punya satu domain. Ditolak bila berupa kode modul (m3), nama
+        layanan (-service, -api, dst.), atau alias (auth, tenant, finance, catalog).
+      operationId: createRegistryDomain
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateRegistryDomainRequest'
+            example:
+              module: logistics-management
+              code: logistics
+              name: Logistik dan Pengiriman
+              description: null
+      responses:
+        '201':
+          description: Domain terdaftar
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RegistryDomainSuccess'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /permission-registry/modules:
+    post:
+      tags: [Permission Registry]
+      summary: Menambah modul pengaju
+      description: |
+        Hanya Super Admin. admin_user_id boleh null. Akun harus aktif, bukan Super Admin, dan
+        belum menjadi admin modul lain. Akses admin modul berlaku setelah akun tersebut
+        mengirim request berikutnya (sesi dibaca ulang setiap request).
+      operationId: createRegistryModule
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegistryModuleRequest'
+            example:
+              code: logistics-management
+              name: Manajemen Logistik
+              admin_user_id: 42
+      responses:
+        '201':
+          description: Modul dibuat
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RegistryModuleSuccess'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /permission-registry/modules/{code}:
+    patch:
+      tags: [Permission Registry]
+      summary: Mengubah nama atau admin modul
+      description: |
+        Hanya Super Admin. Kode modul tidak bisa diubah (diambil dari path, field code di body
+        diabaikan). admin_user_id null berarti mencabut admin.
+      operationId: updateRegistryModule
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: code
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegistryModuleRequest'
+            example:
+              name: Manajemen Logistik
+              admin_user_id: 43
+      responses:
+        '200':
+          description: Modul diperbarui
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RegistryModuleSuccess'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/RegistryNotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
         '500':
           $ref: '#/components/responses/InternalError'
 
@@ -1146,6 +1537,22 @@ components:
         type: integer
         format: int32
         minimum: 1
+    SlugPath:
+      name: slug
+      in: path
+      required: true
+      description: Slug hak akses (domain.entitas.aksi), titik dikirim apa adanya.
+      schema:
+        type: string
+
+    ActionCodePath:
+      name: code
+      in: path
+      required: true
+      description: Kode aksi kustom.
+      schema:
+        type: string
+
     IdPath:
       name: id
       in: path
@@ -1249,7 +1656,7 @@ components:
 
     UserProfile:
       type: object
-      required: [user_id, name, role, division, partner_id, unit_usaha_id, is_super_admin]
+      required: [user_id, name, role, division, partner_id, unit_usaha_id, is_super_admin, module, permissions]
       properties:
         user_id:
           type: integer
@@ -1271,6 +1678,14 @@ components:
           nullable: true
         is_super_admin:
           type: boolean
+        module:
+          type: string
+          nullable: true
+          description: Kode modul bila akun admin modul
+        permissions:
+          type: array
+          items:
+            type: string
 
     ChangePasswordRequest:
       type: object
@@ -1546,11 +1961,13 @@ components:
 
     PermissionResponse:
       type: object
-      required: [code, module, description]
+      required: [code, module, name, description]
       properties:
         code:
           type: string
         module:
+          type: string
+        name:
           type: string
         description:
           type: string
@@ -1568,6 +1985,261 @@ components:
             $ref: '#/components/schemas/PermissionResponse'
         meta:
           $ref: '#/components/schemas/PaginationMeta'
+
+    RegistryModule:
+      type: object
+      required: [code, name, admin_user_id, admin_name, domain_count, permission_count, created_at]
+      properties:
+        code:
+          type: string
+        name:
+          type: string
+        admin_user_id:
+          type: integer
+          format: int32
+          nullable: true
+        admin_name:
+          type: string
+          nullable: true
+        domain_count:
+          type: integer
+        permission_count:
+          type: integer
+        created_at:
+          type: string
+          format: date-time
+
+    RegistryDomain:
+      type: object
+      required: [code, name, description, module, status, permission_count, created_at]
+      properties:
+        code:
+          type: string
+        name:
+          type: string
+        description:
+          type: string
+          nullable: true
+        module:
+          type: string
+        status:
+          type: string
+          enum: [active, suspended]
+        permission_count:
+          type: integer
+        created_at:
+          type: string
+          format: date-time
+
+    RegistryAction:
+      type: object
+      required: [code, description, is_standard, module, status, permission_count]
+      properties:
+        code:
+          type: string
+        description:
+          type: string
+        is_standard:
+          type: boolean
+        module:
+          type: string
+          nullable: true
+          description: Modul pengusul; null untuk aksi standar
+        status:
+          type: string
+          enum: [pending, approved, rejected]
+        permission_count:
+          type: integer
+
+    RegistryIndexItem:
+      type: object
+      required: [slug, domain, module, status]
+      properties:
+        slug:
+          type: string
+        domain:
+          type: string
+        module:
+          type: string
+        status:
+          type: string
+          enum: [pending, approved, rejected]
+
+    RegistryReferenceSuccess:
+      type: object
+      required: [success, data]
+      properties:
+        success:
+          type: boolean
+          example: true
+        data:
+          type: object
+          required: [modules, domains, actions, permissions]
+          properties:
+            modules:
+              type: array
+              items:
+                $ref: '#/components/schemas/RegistryModule'
+            domains:
+              type: array
+              items:
+                $ref: '#/components/schemas/RegistryDomain'
+            actions:
+              type: array
+              items:
+                $ref: '#/components/schemas/RegistryAction'
+            permissions:
+              type: array
+              items:
+                $ref: '#/components/schemas/RegistryIndexItem'
+
+    RegistryPermission:
+      type: object
+      required: [slug, name, description, domain, module, status, role_count, created_at, updated_at]
+      properties:
+        slug:
+          type: string
+          example: partner.vendor.verify
+        name:
+          type: string
+        description:
+          type: string
+        domain:
+          type: string
+        module:
+          type: string
+        status:
+          type: string
+          enum: [pending, approved, rejected]
+        role_count:
+          type: integer
+          description: Jumlah role yang memakai hak akses ini
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    RegistryPermissionListSuccess:
+      type: object
+      required: [success, data, meta]
+      properties:
+        success:
+          type: boolean
+          example: true
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/RegistryPermission'
+        meta:
+          $ref: '#/components/schemas/PaginationMeta'
+
+    PermissionEntry:
+      type: object
+      required: [slug, name, description, domain]
+      properties:
+        slug:
+          type: string
+          description: Format domain.entitas.aksi, huruf kecil, maksimal 100 karakter
+        name:
+          type: string
+          maxLength: 100
+        description:
+          type: string
+          maxLength: 255
+        domain:
+          type: string
+          description: Harus sama dengan segmen pertama slug
+        action_description:
+          type: string
+          maxLength: 255
+          description: Arti aksi, dipakai bila aksi kustom baru
+
+    RegisterPermissionsRequest:
+      type: object
+      required: [module, permissions]
+      properties:
+        version:
+          type: string
+          description: Diabaikan oleh backend
+          example: "1.0"
+        module:
+          type: string
+        permissions:
+          type: array
+          minItems: 1
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/PermissionEntry'
+
+    RegisterPermissionsSuccess:
+      type: object
+      required: [success, data]
+      properties:
+        success:
+          type: boolean
+          example: true
+        data:
+          type: object
+          required: [registered]
+          properties:
+            registered:
+              type: array
+              items:
+                $ref: '#/components/schemas/RegistryPermission'
+
+    CreateRegistryDomainRequest:
+      type: object
+      required: [module, code, name]
+      properties:
+        module:
+          type: string
+        code:
+          type: string
+          maxLength: 30
+        name:
+          type: string
+          maxLength: 100
+        description:
+          type: string
+          nullable: true
+
+    RegistryDomainSuccess:
+      type: object
+      required: [success, data]
+      properties:
+        success:
+          type: boolean
+          example: true
+        data:
+          $ref: '#/components/schemas/RegistryDomain'
+
+    RegistryModuleRequest:
+      type: object
+      required: [name]
+      properties:
+        code:
+          type: string
+          maxLength: 30
+          description: Wajib saat membuat modul; diabaikan saat mengubah
+        name:
+          type: string
+          maxLength: 100
+        admin_user_id:
+          type: integer
+          format: int32
+          nullable: true
+
+    RegistryModuleSuccess:
+      type: object
+      required: [success, data]
+      properties:
+        success:
+          type: boolean
+          example: true
+        data:
+          $ref: '#/components/schemas/RegistryModule'
 
     DivisionResponse:
       type: object
@@ -1820,6 +2492,39 @@ components:
             error:
               code: FORBIDDEN
               message: Anda tidak memiliki akses ke fitur ini
+
+    ReviewOk:
+      description: Peninjauan tersimpan
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/NullableSuccess'
+
+    RegistryNotFound:
+      description: Data tidak ditemukan
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            success: false
+            error:
+              code: NOT_FOUND
+              message: Hak akses tidak ditemukan
+
+    ReviewConflict:
+      description: |
+        PERMISSION_ALREADY_REVIEWED (sudah bukan pending) atau ACTION_NOT_APPROVED
+        (aksi kustom belum disetujui).
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            success: false
+            error:
+              code: ACTION_NOT_APPROVED
+              message: Setujui aksi kustomnya terlebih dahulu
 
     UserNotFound:
       description: Akun tidak ditemukan
