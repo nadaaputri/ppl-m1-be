@@ -77,11 +77,11 @@ type AccountListResult struct {
 }
 
 type UpdateAccountInput struct {
-	ActorID     int32
-	TargetID    int32
-	Name        *string
-	Role        *string
-	Division    *string
-	UnitUsahaID *int32
-	IP          string
+	ActorID       int32
+	TargetID      int32
+	Name          *string
+	Role          *string
+	Division      *string
+	ClearDivision bool
+	IP            string
 }

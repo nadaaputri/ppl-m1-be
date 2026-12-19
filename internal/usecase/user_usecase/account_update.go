@@ -30,7 +30,7 @@ func (u *Usecase) UpdateAccount(ctx context.Context, in UpdateAccountInput) (Acc
 
 func validateUpdateInput(in UpdateAccountInput) error {
 	if in.Name == nil && in.Role == nil &&
-		in.Division == nil && in.UnitUsahaID == nil {
+		in.Division == nil && !in.ClearDivision {
 		return &ValidationError{Fields: map[string]string{
 			"body": "Minimal satu field harus diisi",
 		}}
@@ -47,13 +47,9 @@ func (u *Usecase) updateParams(ctx context.Context, in UpdateAccountInput) (sqlc
 	if err != nil {
 		return sqlc.UpdateAccountParams{}, err
 	}
-	unitID, err := updateUnitUsahaID(in.UnitUsahaID)
-	if err != nil {
-		return sqlc.UpdateAccountParams{}, err
-	}
 	return sqlc.UpdateAccountParams{
 		ID: in.TargetID, Name: name, RoleID: roleID,
-		DivisionID: divisionID, UnitUsahaID: unitID,
+		DivisionID: divisionID, ClearDivision: in.ClearDivision,
 		ActorID: in.ActorID, IpAddress: utils.NullText(in.IP),
 	}, nil
 }
@@ -125,16 +121,6 @@ func updateName(value *string) (sql.NullString, error) {
 		return sql.NullString{}, &ValidationError{Fields: map[string]string{"name": "Nama wajib diisi dan maksimal 150 karakter"}}
 	}
 	return sql.NullString{String: name, Valid: true}, nil
-}
-
-func updateUnitUsahaID(value *int32) (sql.NullInt32, error) {
-	if value == nil {
-		return sql.NullInt32{}, nil
-	}
-	if *value < 1 {
-		return sql.NullInt32{}, &ValidationError{Fields: map[string]string{"unit_usaha_id": "Nilai tidak valid"}}
-	}
-	return sql.NullInt32{Int32: *value, Valid: true}, nil
 }
 
 func toUpdatedAccount(r sqlc.UpdateAccountRow) Account {

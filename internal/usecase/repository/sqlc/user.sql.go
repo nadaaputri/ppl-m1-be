@@ -492,8 +492,10 @@ updated AS (
     SET
         name = COALESCE($2::varchar(150), target.name),
         role_id = COALESCE($3::int, target.role_id),
-        division_id = COALESCE($4::int, target.division_id),
-        unit_usaha_id = COALESCE($5::int, target.unit_usaha_id),
+        division_id = CASE
+            WHEN $4::bool THEN NULL
+            ELSE COALESCE($5::int, target.division_id)
+        END,
         updated_at = NOW()
     FROM target
     WHERE u.id = target.id
@@ -556,13 +558,13 @@ CROSS JOIN (SELECT COUNT(*) FROM logged) AS audit_saved
 `
 
 type UpdateAccountParams struct {
-	ID          int32
-	Name        sql.NullString
-	RoleID      sql.NullInt32
-	DivisionID  sql.NullInt32
-	UnitUsahaID sql.NullInt32
-	ActorID     int32
-	IpAddress   sql.NullString
+	ID            int32
+	Name          sql.NullString
+	RoleID        sql.NullInt32
+	ClearDivision bool
+	DivisionID    sql.NullInt32
+	ActorID       int32
+	IpAddress     sql.NullString
 }
 
 type UpdateAccountRow struct {
@@ -582,8 +584,8 @@ func (q *Queries) UpdateAccount(ctx context.Context, arg UpdateAccountParams) (U
 		arg.ID,
 		arg.Name,
 		arg.RoleID,
+		arg.ClearDivision,
 		arg.DivisionID,
-		arg.UnitUsahaID,
 		arg.ActorID,
 		arg.IpAddress,
 	)
