@@ -123,3 +123,12 @@ WHERE (sqlc.narg(search)::text IS NULL OR p.code ILIKE sqlc.narg(search)::text
   AND (sqlc.narg(status)::text IS NULL OR p.status::text = sqlc.narg(status)::text)
 ORDER BY p.code
 LIMIT sqlc.arg(page_limit)::int OFFSET sqlc.arg(page_offset)::int;
+
+-- name: CountPermissionUsage :one
+SELECT (
+  (SELECT COUNT(*) FROM role_permissions WHERE permission_code = sqlc.arg(code)::varchar(100))
+  + (SELECT COUNT(*) FROM division_permissions WHERE permission_code = sqlc.arg(code)::varchar(100))
+)::int AS total;
+
+-- name: DeletePermission :exec
+DELETE FROM permissions WHERE code = sqlc.arg(code)::varchar(100);

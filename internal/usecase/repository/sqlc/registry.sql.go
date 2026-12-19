@@ -40,6 +40,20 @@ func (q *Queries) ClearModuleAdmins(ctx context.Context, code string) error {
 	return err
 }
 
+const countPermissionUsage = `-- name: CountPermissionUsage :one
+SELECT (
+  (SELECT COUNT(*) FROM role_permissions WHERE permission_code = $1::varchar(100))
+  + (SELECT COUNT(*) FROM division_permissions WHERE permission_code = $1::varchar(100))
+)::int AS total
+`
+
+func (q *Queries) CountPermissionUsage(ctx context.Context, code string) (int32, error) {
+	row := q.db.QueryRowContext(ctx, countPermissionUsage, code)
+	var total int32
+	err := row.Scan(&total)
+	return total, err
+}
+
 const countPermissionsByAction = `-- name: CountPermissionsByAction :many
 SELECT action_code, COUNT(*)::int AS total FROM permissions GROUP BY action_code
 `
@@ -215,6 +229,15 @@ func (q *Queries) CreatePermission(ctx context.Context, arg CreatePermissionPara
 		&i.UpdatedAt,
 	)
 	return i, err
+}
+
+const deletePermission = `-- name: DeletePermission :exec
+DELETE FROM permissions WHERE code = $1::varchar(100)
+`
+
+func (q *Queries) DeletePermission(ctx context.Context, code string) error {
+	_, err := q.db.ExecContext(ctx, deletePermission, code)
+	return err
 }
 
 const getAction = `-- name: GetAction :one

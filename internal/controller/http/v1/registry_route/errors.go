@@ -31,6 +31,18 @@ func writeReviewError(c *gin.Context, err error) {
 	case errors.Is(err, registry_usecase.ErrActionNotApproved):
 		httpserver.Fail(c, http.StatusConflict, "ACTION_NOT_APPROVED", "Setujui aksi kustomnya terlebih dahulu")
 	default:
+		writeDeleteError(c, err)
+	}
+}
+
+func writeDeleteError(c *gin.Context, err error) {
+	var used *registry_usecase.InUseError
+	switch {
+	case errors.Is(err, registry_usecase.ErrNotOwner):
+		httpserver.Fail(c, http.StatusForbidden, httpserver.CodeForbidden, "Anda hanya boleh mengelola data modul sendiri")
+	case errors.As(err, &used):
+		httpserver.Fail(c, http.StatusConflict, "PERMISSION_IN_USE", used.Error()+"; cabut dari peran terlebih dahulu")
+	default:
 		slog.Error("operasi registry gagal", "error", err)
 		httpserver.Fail(c, http.StatusInternalServerError, httpserver.CodeInternal, "Terjadi kesalahan pada server")
 	}

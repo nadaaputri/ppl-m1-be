@@ -45,3 +45,14 @@ func (h *Handler) Register(c *gin.Context) {
 	}
 	httpserver.Success(c, http.StatusCreated, gin.H{"registered": mapList(rows, toRegistered)})
 }
+
+func (h *Handler) DeletePermission(c *gin.Context) {
+	claims := middleware.GetClaims(c)
+	in := registry_usecase.DeleteInput{
+		Slug: c.Param("slug"), IsSuper: claims.IsSuperAdmin, Actor: actor(c),
+	}
+	if claims.Module != nil {
+		in.Module = *claims.Module
+	}
+	respondReview(c, h.uc.DeletePermission(c.Request.Context(), in))
+}
