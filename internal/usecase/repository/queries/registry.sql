@@ -132,3 +132,27 @@ SELECT (
 
 -- name: DeletePermission :exec
 DELETE FROM permissions WHERE code = sqlc.arg(code)::varchar(100);
+
+-- name: UpdatePermissionText :one
+WITH u AS (
+  UPDATE permissions SET name = sqlc.arg(name)::text,
+    description = sqlc.arg(description)::text, updated_at = NOW()
+  WHERE code = sqlc.arg(code)::varchar(100) RETURNING *
+)
+SELECT u.code, u.name, u.description, u.domain_code, u.module_code, u.status,
+  u.created_at, u.updated_at,
+  (SELECT COUNT(*) FROM role_permissions rp WHERE rp.permission_code = u.code)::int AS role_count
+FROM u;
+
+-- name: SetDomainStatus :exec
+UPDATE permission_domains SET status = sqlc.arg(status)::domain_status, updated_at = NOW()
+WHERE code = sqlc.arg(code)::varchar(30);
+
+-- name: UpsertAction :execrows
+INSERT INTO permission_actions (code, description, module_code)
+VALUES (sqlc.arg(code)::varchar(30), sqlc.arg(description)::varchar(255),
+        sqlc.arg(module_code)::varchar(30))
+ON CONFLICT (code) DO UPDATE SET description = EXCLUDED.description,
+  module_code = EXCLUDED.module_code, status = 'pending',
+  reviewed_by = NULL, reviewed_at = NULL
+WHERE permission_actions.status = 'rejected';

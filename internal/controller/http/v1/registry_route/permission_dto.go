@@ -33,6 +33,21 @@ type permissionResponse struct {
 	UpdatedAt   time.Time `json:"updated_at"`
 }
 
+type updateRequest struct {
+	Name        string `json:"name"`
+	Description string `json:"description"`
+}
+
+type actionRequest struct {
+	Module      string `json:"module"`
+	Code        string `json:"code"`
+	Description string `json:"description"`
+}
+
+type domainStatusRequest struct {
+	Status string `json:"status"`
+}
+
 func toEntry(r entryRequest) registry_usecase.Entry { return registry_usecase.Entry(r) }
 
 func toListed(r sqlc.ListRegistryPermissionsRow) permissionResponse {

@@ -658,6 +658,21 @@ func (q *Queries) ReviewPermission(ctx context.Context, arg ReviewPermissionPara
 	return err
 }
 
+const setDomainStatus = `-- name: SetDomainStatus :exec
+UPDATE permission_domains SET status = $1::domain_status, updated_at = NOW()
+WHERE code = $2::varchar(30)
+`
+
+type SetDomainStatusParams struct {
+	Status DomainStatus
+	Code   string
+}
+
+func (q *Queries) SetDomainStatus(ctx context.Context, arg SetDomainStatusParams) error {
+	_, err := q.db.ExecContext(ctx, setDomainStatus, arg.Status, arg.Code)
+	return err
+}
+
 const updateModuleName = `-- name: UpdateModuleName :exec
 UPDATE permission_modules SET name = $1::varchar(100), updated_at = NOW()
 WHERE code = $2::varchar(30)
@@ -671,4 +686,75 @@ type UpdateModuleNameParams struct {
 func (q *Queries) UpdateModuleName(ctx context.Context, arg UpdateModuleNameParams) error {
 	_, err := q.db.ExecContext(ctx, updateModuleName, arg.Name, arg.Code)
 	return err
+}
+
+const updatePermissionText = `-- name: UpdatePermissionText :one
+WITH u AS (
+  UPDATE permissions SET name = $1::text,
+    description = $2::text, updated_at = NOW()
+  WHERE code = $3::varchar(100) RETURNING code, description, action_code, created_at, domain_code, module_code, name, reviewed_at, reviewed_by, status, updated_at
+)
+SELECT u.code, u.name, u.description, u.domain_code, u.module_code, u.status,
+  u.created_at, u.updated_at,
+  (SELECT COUNT(*) FROM role_permissions rp WHERE rp.permission_code = u.code)::int AS role_count
+FROM u
+`
+
+type UpdatePermissionTextParams struct {
+	Name        string
+	Description string
+	Code        string
+}
+
+type UpdatePermissionTextRow struct {
+	Code        string
+	Name        string
+	Description string
+	DomainCode  string
+	ModuleCode  string
+	Status      ReviewStatus
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+	RoleCount   int32
+}
+
+func (q *Queries) UpdatePermissionText(ctx context.Context, arg UpdatePermissionTextParams) (UpdatePermissionTextRow, error) {
+	row := q.db.QueryRowContext(ctx, updatePermissionText, arg.Name, arg.Description, arg.Code)
+	var i UpdatePermissionTextRow
+	err := row.Scan(
+		&i.Code,
+		&i.Name,
+		&i.Description,
+		&i.DomainCode,
+		&i.ModuleCode,
+		&i.Status,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.RoleCount,
+	)
+	return i, err
+}
+
+const upsertAction = `-- name: UpsertAction :execrows
+INSERT INTO permission_actions (code, description, module_code)
+VALUES ($1::varchar(30), $2::varchar(255),
+        $3::varchar(30))
+ON CONFLICT (code) DO UPDATE SET description = EXCLUDED.description,
+  module_code = EXCLUDED.module_code, status = 'pending',
+  reviewed_by = NULL, reviewed_at = NULL
+WHERE permission_actions.status = 'rejected'
+`
+
+type UpsertActionParams struct {
+	Code        string
+	Description string
+	ModuleCode  string
+}
+
+func (q *Queries) UpsertAction(ctx context.Context, arg UpsertActionParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, upsertAction, arg.Code, arg.Description, arg.ModuleCode)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }

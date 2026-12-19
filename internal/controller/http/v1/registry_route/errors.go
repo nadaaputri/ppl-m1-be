@@ -24,7 +24,8 @@ func writeEntryErrors(c *gin.Context, e *registry_usecase.EntryErrors) {
 
 func writeReviewError(c *gin.Context, err error) {
 	switch {
-	case errors.Is(err, registry_usecase.ErrPermissionNotFound), errors.Is(err, registry_usecase.ErrActionNotFound):
+	case errors.Is(err, registry_usecase.ErrPermissionNotFound), errors.Is(err, registry_usecase.ErrActionNotFound),
+		errors.Is(err, registry_usecase.ErrDomainNotFound):
 		httpserver.Fail(c, http.StatusNotFound, httpserver.CodeNotFound, err.Error())
 	case errors.Is(err, registry_usecase.ErrAlreadyReviewed):
 		httpserver.Fail(c, http.StatusConflict, "PERMISSION_ALREADY_REVIEWED", "Data ini sudah ditinjau")

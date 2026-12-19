@@ -24,8 +24,11 @@ func Mount(rg *gin.RouterGroup, uc *registry_usecase.Usecase, tokens *utils.Toke
 	registry.GET("/permissions", h.ListPermissions)
 	registry.POST("/permissions", h.Register)
 	registry.DELETE("/permissions/:slug", h.DeletePermission)
+	registry.PATCH("/permissions/:slug", h.UpdatePermission)
+	registry.POST("/actions", h.ProposeAction)
 	admin.POST("/permissions/:slug/approve", h.ReviewPermission(sqlc.ReviewStatusApproved))
 	admin.POST("/permissions/:slug/reject", h.ReviewPermission(sqlc.ReviewStatusRejected))
 	admin.POST("/actions/:code/approve", h.ReviewAction(sqlc.ReviewStatusApproved))
 	admin.POST("/actions/:code/reject", h.ReviewAction(sqlc.ReviewStatusRejected))
+	admin.PATCH("/domains/:code/status", h.SetDomainStatus)
 }
