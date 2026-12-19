@@ -891,9 +891,13 @@ Mengikuti Kontrak Standar Slug RBAC v1.2. Semua route berada di bawah
   GET      `/reference`                           Super Admin, admin modul
   GET      `/permissions`                         Super Admin, admin modul
   POST     `/permissions`                         Super Admin, admin modul
+  PATCH    `/permissions/{slug}`                  Super Admin, admin modul pemilik
+  DELETE   `/permissions/{slug}`                  Super Admin, admin modul pemilik
   POST     `/permissions/{slug}/approve`          Super Admin
   POST     `/permissions/{slug}/reject`           Super Admin
   POST     `/domains`                             Super Admin, admin modul
+  PATCH    `/domains/{code}/status`               Super Admin
+  POST     `/actions`                             Super Admin, admin modul
   POST     `/modules`                             Super Admin
   PATCH    `/modules/{code}`                      Super Admin
   POST     `/actions/{code}/approve`              Super Admin
@@ -910,11 +914,22 @@ Aturan penting:
     atau aksi kustom yang sudah disetujui langsung `approved`. Hanya
     `approved` yang boleh dipasang ke role dan masuk JWT.
 -   **Aksi:** 25 aksi standar kontrak langsung boleh dipakai (disimpan
-    sebagai konstanta di kode). Aksi kustom yang belum dikenal otomatis
-    diusulkan (`pending`) dan harus disetujui Super Admin. Menyetujui
-    aksi tidak ikut menyetujui hak akses, sedangkan menolak aksi ikut
-    menolak hak akses `pending` yang memakainya. Sinonim seperti `read`
-    atau `remove` ditolak.
+    sebagai konstanta di kode). Aksi kustom bisa diusulkan lewat
+    `POST /actions` atau otomatis saat mendaftarkan hak akses dengan
+    aksi yang belum dikenal (`pending`), lalu harus disetujui Super
+    Admin. Menyetujui aksi tidak ikut menyetujui hak akses, sedangkan
+    menolak aksi ikut menolak hak akses `pending` yang memakainya.
+    Aksi `rejected` boleh diajukan ulang lewat `POST /actions` (kembali
+    `pending`), sedangkan aksi `pending` atau `approved` ditolak 422.
+    Sinonim seperti `read` atau `remove` ditolak.
+-   **Ubah dan hapus hak akses:** `PATCH` hanya mengubah `name` dan
+    `description` (slug tetap). `DELETE` ditolak 409 `PERMISSION_IN_USE`
+    bila masih dipakai role atau division. Hak akses `rejected` dihapus
+    lalu didaftarkan ulang. Admin modul hanya boleh mengelola hak akses
+    modulnya sendiri (selain itu 403).
+-   **Penangguhan domain:** hanya Super Admin. Domain `suspended` tidak
+    bisa dipakai mendaftarkan hak akses baru, sedangkan hak akses yang
+    sudah ada tetap `approved` dan tetap masuk JWT.
 -   **Domain:** satu modul satu domain, langsung `active`. Ditolak bila
     berupa kode modul, nama layanan, atau alias (`auth`, `tenant`,
     `finance`, `catalog`).
@@ -922,9 +937,10 @@ Aturan penting:
     entri gagal, tidak ada yang tersimpan. Galat per entri memakai key
     `permissions.{index}.slug`. Field `version` pada payload diabaikan.
 -   Seluruh perubahan dicatat di audit log (`PERMISSION_REGISTERED`,
-    `PERMISSION_REVIEWED`, `PERMISSION_ACTION_REVIEWED`,
-    `PERMISSION_MODULE_CREATED/UPDATED`,
-    `PERMISSION_DOMAIN_CREATED`).
+    `PERMISSION_REVIEWED`, `PERMISSION_UPDATED`, `PERMISSION_DELETED`,
+    `PERMISSION_ACTION_PROPOSED`, `PERMISSION_ACTION_REVIEWED`,
+    `PERMISSION_MODULE_CREATED/UPDATED`, `PERMISSION_DOMAIN_CREATED`,
+    `PERMISSION_DOMAIN_STATUS_CHANGED`).
 
 Contoh mendaftarkan hak akses:
 
@@ -1301,8 +1317,7 @@ belum ada.
 9.  **Pencabutan token hanya berlaku di M1.** Modul lain yang memverifikasi
     JWT sendiri tetap menerima token yang sudah di-logout sampai `exp`,
     kecuali memanggil `GET /me`.
-10. **Registry hak akses:** belum tersedia ubah nama/deskripsi dan hapus
-    hak akses, usulan aksi kustom lewat endpoint tersendiri (aksi hanya
-    diusulkan lewat pendaftaran hak akses), serta penangguhan domain.
-    Slug M1 (`iam.user.view`, dst.) belum di-seed; seed hanya membuat
-    modul `identify-access` dan domain `iam`.
+10. **Registry hak akses:** slug M1 (`iam.user.view`, dst.) belum
+    di-seed; seed hanya membuat modul `identify-access` dan domain
+    `iam`. Slug tersebut perlu didaftarkan Super Admin lewat
+    `POST /permission-registry/permissions`.
