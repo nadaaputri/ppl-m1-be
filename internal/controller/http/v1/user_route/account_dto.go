@@ -1,12 +1,27 @@
 package user_route
 
 import (
+	"encoding/json"
 	"strings"
 	"time"
 
 	"ppl-m1-be/internal/usecase/user_usecase"
 	"ppl-m1-be/internal/usecase/utils"
 )
+
+type optionalText struct {
+	Set   bool
+	Value *string
+}
+
+func (o *optionalText) UnmarshalJSON(b []byte) error {
+	o.Set = true
+	if string(b) == "null" {
+		return nil
+	}
+	o.Value = new(string)
+	return json.Unmarshal(b, o.Value)
+}
 
 type createUserRequest struct {
 	PartnerID   *int32 `json:"partner_id"`
@@ -19,10 +34,9 @@ type createUserRequest struct {
 }
 
 type updateUserRequest struct {
-	Name        *string `json:"name"`
-	Role        *string `json:"role"`
-	Division    *string `json:"division"`
-	UnitUsahaID *int32  `json:"unit_usaha_id"`
+	Name     *string      `json:"name"`
+	Role     *string      `json:"role"`
+	Division optionalText `json:"division"`
 }
 
 type userResponse struct {
@@ -113,8 +127,8 @@ func updateNameError(value *string) string {
 
 func updateFieldErrors(req updateUserRequest) map[string]string {
 	fields := map[string]string{}
-	if req.Name == nil && req.Role == nil &&
-		req.Division == nil && req.UnitUsahaID == nil {
+	code, clear := req.divisionChange()
+	if req.Name == nil && req.Role == nil && code == nil && !clear {
 		fields["body"] = "Minimal satu field harus diisi"
 	}
 	if msg := updateNameError(req.Name); msg != "" {
@@ -123,11 +137,8 @@ func updateFieldErrors(req updateUserRequest) map[string]string {
 	if req.Role != nil && !utils.CodePattern.MatchString(*req.Role) {
 		fields["role"] = "Kode Role tidak valid"
 	}
-	if req.Division != nil && !utils.CodePattern.MatchString(*req.Division) {
+	if code != nil && !utils.CodePattern.MatchString(*code) {
 		fields["division"] = "Kode Division tidak valid"
-	}
-	if req.UnitUsahaID != nil && *req.UnitUsahaID < 1 {
-		fields["unit_usaha_id"] = "Nilai tidak valid"
 	}
 	return fields
 }
@@ -137,10 +148,25 @@ func toUpdateAccountInput(
 	id, actorID int32,
 	ip string,
 ) user_usecase.UpdateAccountInput {
+	code, clear := req.divisionChange()
 	return user_usecase.UpdateAccountInput{
 		TargetID: id, ActorID: actorID,
 		Name: req.Name, Role: req.Role,
-		Division: req.Division, UnitUsahaID: req.UnitUsahaID,
+		Division: code, ClearDivision: clear,
 		IP: ip,
 	}
+}
+
+func (r updateUserRequest) divisionChange() (code *string, clear bool) {
+	if !r.Division.Set {
+		return nil, false
+	}
+	if r.Division.Value == nil {
+		return nil, true
+	}
+	trimmed := strings.TrimSpace(*r.Division.Value)
+	if trimmed == "" {
+		return nil, true
+	}
+	return &trimmed, false
 }

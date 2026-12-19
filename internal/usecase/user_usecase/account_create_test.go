@@ -14,6 +14,7 @@ type fakeStore struct {
 	divErr        error
 	targetPartner sql.NullInt32
 	created       *sqlc.CreateAccountParams
+	updated       *sqlc.UpdateAccountParams
 }
 
 func (f *fakeStore) GetAccountByID(context.Context, int32) (sqlc.GetAccountByIDRow, error) {
@@ -48,6 +49,11 @@ func fieldError(t *testing.T, err error, field string) {
 	if !errors.As(err, &verr) || verr.Fields[field] == "" {
 		t.Fatalf("galat validasi untuk %q diharapkan, didapat %v", field, err)
 	}
+}
+
+func (f *fakeStore) UpdateAccount(_ context.Context, arg sqlc.UpdateAccountParams) (sqlc.UpdateAccountRow, error) {
+	f.updated = &arg
+	return sqlc.UpdateAccountRow{ID: arg.ID, Name: "Budi"}, nil
 }
 
 func TestCreateAccountDivisionIsOptional(t *testing.T) {

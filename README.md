@@ -8,10 +8,6 @@ pengelolaan akun, role, registry hak akses lintas modul, division, dan audit log
 Modul lain menggunakan token yang diterbitkan M1 dan bertanggung jawab
 memeriksa hak akses pada endpoint bisnis milik modul masing-masing.
 
-> Dokumentasi ini disusun berdasarkan source code pada repository yang
-> diperiksa. Keterangan status implementasi dibedakan dari kebutuhan PRD
-> yang belum tersedia sebagai endpoint atau belum diterapkan sepenuhnya.
-
 ## Daftar Isi
 
 -   [Ruang Lingkup](#ruang-lingkup)
@@ -690,8 +686,7 @@ pengecualian adalah `POST /users`, yang juga menerima header
   GET                     `/users/{id}`           Detail akun.
 
   PATCH                   `/users/{id}`           Memperbarui nama, role,
-                                                  division, atau unit
-                                                  usaha.
+                                                  atau division.
 
   PATCH                   `/users/{id}/status`    Mengaktifkan atau
                                                   menonaktifkan akun.
@@ -762,13 +757,15 @@ Body pembaruan akun:
 ``` json
 {
   "name": "Nama Pengguna Baru",
-  "division": "keuangan",
-  "unit_usaha_id": 12
+  "division": "keuangan"
 }
 ```
 
-Minimal satu field harus dikirim. Email dan partner_id tidak dapat
-diperbarui melalui endpoint ini.
+Minimal satu field harus dikirim. Field yang tidak dikirim tidak
+berubah. `division` bernilai `null` atau string kosong mengosongkan
+division akun, dan respons berisi `"division": null`. Email,
+`partner_id`, dan `unit_usaha_id` tidak dapat diperbarui melalui
+endpoint ini.
 
 Body perubahan status:
 

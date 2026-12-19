@@ -221,8 +221,10 @@ updated AS (
     SET
         name = COALESCE(sqlc.narg(name)::varchar(150), target.name),
         role_id = COALESCE(sqlc.narg(role_id)::int, target.role_id),
-        division_id = COALESCE(sqlc.narg(division_id)::int, target.division_id),
-        unit_usaha_id = COALESCE(sqlc.narg(unit_usaha_id)::int, target.unit_usaha_id),
+        division_id = CASE
+            WHEN sqlc.arg(clear_division)::bool THEN NULL
+            ELSE COALESCE(sqlc.narg(division_id)::int, target.division_id)
+        END,
         updated_at = NOW()
     FROM target
     WHERE u.id = target.id

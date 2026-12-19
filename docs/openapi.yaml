@@ -615,8 +615,10 @@ paths:
       summary: Memperbarui data akun
       description: |
         Minimal satu field harus dikirim.
-        Field yang dapat diperbarui: name, role, division, dan unit_usaha_id.
-        Email dan partner_id tidak dapat diperbarui melalui endpoint ini.
+        Field yang dapat diperbarui: name, role, dan division.
+        Email, partner_id, dan unit_usaha_id tidak dapat diperbarui melalui endpoint ini.
+        Field yang tidak dikirim tidak berubah. division bernilai null atau string kosong
+        mengosongkan division akun, sehingga respons berisi division null.
         Role partner hanya dapat ditetapkan bila akun target sudah memiliki partner_id.
         Endpoint ini hanya menerima Bearer JWT Super Admin, bukan X-Service-Key.
       operationId: updateUser
@@ -631,7 +633,6 @@ paths:
             example:
               name: Nama Pengguna Diperbarui
               division: keuangan
-              unit_usaha_id: 12
       responses:
         '200':
           description: Akun berhasil diperbarui
@@ -1986,11 +1987,9 @@ components:
           pattern: '^[a-z0-9]+([_-][a-z0-9]+)*$'
         division:
           type: string
+          nullable: true
           pattern: '^[a-z0-9]+([_-][a-z0-9]+)*$'
-        unit_usaha_id:
-          type: integer
-          format: int32
-          minimum: 1
+          description: Kode division. null atau string kosong mengosongkan division akun.
 
     UserStatusRequest:
       type: object
