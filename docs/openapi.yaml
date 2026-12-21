@@ -40,6 +40,8 @@ tags:
     description: Riwayat aktivitas M1 dengan lingkup platform atau partner
   - name: Integrations
     description: Endpoint yang dipanggil server modul lain dengan kunci layanan, bukan oleh browser
+  - name: Pengalih Modul
+    description: Daftar modul yang boleh dibuka akun dan serah-terima login ke aplikasi modul lain
 
 security:
   - BearerAuth: []
@@ -251,6 +253,133 @@ paths:
                   permissions: [iam.permission.manage, iam.permission.submit]
         '401':
           $ref: '#/components/responses/Unauthenticated'
+
+  /me/modules:
+    get:
+      tags: [Pengalih Modul]
+      summary: Daftar modul yang boleh dibuka akun yang sedang login
+      description: |
+        Dipakai menu "Pindah modul" di aplikasi M1. Hanya modul registry yang sudah punya
+        app_url. Sebuah modul ikut bila akun adalah super admin, admin modul tersebut, atau
+        memegang minimal satu hak akses berstatus approved milik modul itu lewat peran atau
+        divisinya. Daftar kosong dikirim sebagai [].
+      operationId: listMyModules
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Daftar modul
+          content:
+            application/json:
+              example:
+                success: true
+                data:
+                  - code: m3-partner
+                    name: Manajemen Partner
+                    app_url: https://m3.araya.id
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+
+  /auth/handoff:
+    post:
+      tags: [Pengalih Modul]
+      summary: Membuat kode serah-terima login ke aplikasi modul lain
+      description: |
+        Membuat kode acak sekali pakai yang berlaku 60 detik untuk modul tujuan, lalu
+        mengembalikan redirect_url = app_url + "/sso/callback?code=...". Frontend M1
+        membuka redirect_url itu; aplikasi modul tujuan menukar kodenya lewat
+        POST /auth/exchange. Token M1 tidak pernah dikirim lewat URL. Hak akses ke modul
+        diperiksa di server (aturan sama dengan GET /me/modules). Tercatat di audit log
+        sebagai SSO_HANDOFF.
+      operationId: createHandoff
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [module]
+              properties:
+                module: { type: string, description: Kode modul registry tujuan }
+            example:
+              module: m3-partner
+      responses:
+        '201':
+          description: Kode dibuat (respons dikirim dengan Cache-Control no-store)
+          content:
+            application/json:
+              example:
+                success: true
+                data:
+                  code: "<kode acak base64url>"
+                  expires_in: 60
+                  redirect_url: "https://m3.araya.id/sso/callback?code=<kode>"
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          description: Modul tidak ada, belum punya app_url, atau tidak boleh dibuka akun ini
+          content:
+            application/json:
+              example:
+                success: false
+                error:
+                  code: MODULE_NOT_ALLOWED
+                  message: Modul ini tidak tersedia untuk akun Anda
+
+  /auth/exchange:
+    post:
+      tags: [Pengalih Modul]
+      summary: Menukar kode serah-terima dengan token M1 (dipanggil aplikasi modul tujuan)
+      description: |
+        Dipanggil halaman /sso/callback aplikasi modul tujuan, tanpa token. Kode hanya bisa
+        ditukar sekali, sebelum kedaluwarsa, dan hanya oleh modul yang sama dengan saat kode
+        dibuat (field module). Status akun, peran, dan divisi diperiksa ulang seperti login.
+        Respons sama dengan POST /auth/login dan menghasilkan token baru (jti baru) yang
+        disimpan aplikasi modul tujuan; tercatat sebagai LOGIN_SUCCESS.
+        Origin aplikasi modul harus ada di CORS_ALLOWED_ORIGINS.
+      operationId: exchangeHandoff
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code, module]
+              properties:
+                code: { type: string }
+                module: { type: string, description: Kode modul aplikasi pemanggil }
+            example:
+              code: "<kode dari query ?code=>"
+              module: m3-partner
+      responses:
+        '200':
+          description: Token diterbitkan (Cache-Control no-store)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoginSuccess'
+              example:
+                success: true
+                data:
+                  access_token: "<jwt>"
+                  token_type: Bearer
+                  expires_in: 28800
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          description: Kode salah, sudah dipakai, kedaluwarsa, untuk modul lain, atau akun tidak aktif
+          content:
+            application/json:
+              example:
+                success: false
+                error:
+                  code: INVALID_HANDOFF_CODE
+                  message: Kode serah-terima tidak valid, sudah dipakai, atau kedaluwarsa
+        '422':
+          $ref: '#/components/responses/ValidationError'
 
   /auth/change-password:
     post:
@@ -1186,6 +1315,14 @@ paths:
                 code: { type: string, maxLength: 30 }
                 name: { type: string, maxLength: 100 }
                 admin_user_id: { type: integer, nullable: true }
+                app_url:
+                  type: string
+                  nullable: true
+                  maxLength: 255
+                  description: |
+                    Alamat aplikasi modul untuk pengalih modul, misalnya https://m3.araya.id.
+                    Wajib https (http hanya untuk localhost), tanpa query/fragmen.
+                    Null atau kosong berarti modul belum bisa dibuka dari M1.
       responses:
         '201':
           description: Modul dibuat
@@ -1199,8 +1336,11 @@ paths:
   /permission-registry/modules/{code}:
     patch:
       tags: [Permission Registry]
-      summary: Mengubah nama atau admin modul
-      description: Khusus super admin. admin_user_id null (atau tidak dikirim) berarti mencabut admin.
+      summary: Mengubah nama, admin, atau alamat aplikasi modul
+      description: |
+        Khusus super admin. admin_user_id null (atau tidak dikirim) berarti mencabut admin.
+        app_url null (atau tidak dikirim) berarti mengosongkan alamat aplikasi, jadi kirim
+        ulang nilai lamanya bila tidak ingin mengubahnya.
       operationId: updateRegistryModule
       security:
         - BearerAuth: []
@@ -1220,6 +1360,7 @@ paths:
               properties:
                 name: { type: string, maxLength: 100 }
                 admin_user_id: { type: integer, nullable: true }
+                app_url: { type: string, nullable: true, maxLength: 255 }
       responses:
         '200':
           description: Modul diperbarui

@@ -63,6 +63,7 @@ model User {
   createdUsers User[]    @relation("UserCreator")
   auditLogs    AuditLog[]
   revokedTokens RevokedToken[]
+  ssoHandoffs   SsoHandoffCode[]
 
   adminModule     PermissionModule?  @relation("ModuleAdmin")
   reviewedActions PermissionAction[] @relation("ActionReviewer")
@@ -89,6 +90,8 @@ model PermissionModule {
   code        String   @id @db.VarChar(30)
   name        String   @db.VarChar(100)
   adminUserId Int?     @unique @map("admin_user_id")
+  // Alamat aplikasi modul untuk pengalih modul; null berarti modul belum bisa dibuka dari M1.
+  appUrl      String?  @map("app_url") @db.VarChar(255)
   createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt   DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
 
@@ -96,6 +99,7 @@ model PermissionModule {
   domains     PermissionDomain[]
   actions     PermissionAction[]
   permissions Permission[]
+  ssoHandoffs SsoHandoffCode[]
 
   @@map("permission_modules")
 }
@@ -212,4 +216,19 @@ model RevokedToken {
 
   @@index([expiresAt])
   @@map("revoked_tokens")
+}
+// Kode serah-terima login sekali pakai untuk berpindah ke aplikasi modul lain.
+model SsoHandoffCode {
+  codeHash   String    @id @map("code_hash") @db.VarChar(64)
+  userId     Int       @map("user_id")
+  moduleCode String    @map("module_code") @db.VarChar(30)
+  expiresAt  DateTime  @map("expires_at") @db.Timestamptz(3)
+  usedAt     DateTime? @map("used_at") @db.Timestamptz(3)
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user   User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  module PermissionModule @relation(fields: [moduleCode], references: [code], onDelete: Cascade)
+
+  @@index([expiresAt])
+  @@map("sso_handoff_codes")
 }

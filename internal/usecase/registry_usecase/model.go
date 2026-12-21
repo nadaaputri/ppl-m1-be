@@ -41,6 +41,7 @@ type Module struct {
 	Name            string
 	AdminUserID     *int32
 	AdminName       *string
+	AppURL          *string
 	DomainCount     int32
 	PermissionCount int32
 	CreatedAt       time.Time
@@ -83,6 +84,7 @@ type ModuleInput struct {
 	Code        string
 	Name        string
 	AdminUserID *int32
+	AppURL      *string // nil atau kosong berarti modul belum punya aplikasi
 }
 
 type DomainInput struct {

@@ -64,7 +64,8 @@ func mountModuleRoutes(router *gin.Engine, db *sql.DB, cfg config.Config) {
 	store := sqlc.New(db)
 	audit := audit_usecase.New(store)
 
-	mountAuth(api, store, tokens, audit)
+	auth := mountAuth(api, store, tokens, audit)
+	mountSSO(api, store, tokens, auth, audit)
 	mountDivision(api, store, tokens)
 	mountRole(api, store, tokens)
 	mountUser(api, store, tokens, audit)

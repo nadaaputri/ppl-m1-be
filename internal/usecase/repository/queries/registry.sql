@@ -4,6 +4,7 @@ SELECT
     m.name,
     m.admin_user_id,
     u.name AS admin_name,
+    m.app_url,
     (SELECT COUNT(*) FROM permission_domains d WHERE d.module_code = m.code)::int AS domain_count,
     (SELECT COUNT(*) FROM permissions p WHERE p.module_code = m.code)::int AS permission_count,
     m.created_at
@@ -46,11 +47,12 @@ WHERE u.id = sqlc.arg(user_id)::int;
 
 -- name: CreateRegistryModule :one
 WITH created AS (
-    INSERT INTO permission_modules (code, name, admin_user_id)
+    INSERT INTO permission_modules (code, name, admin_user_id, app_url)
     VALUES (
         sqlc.arg(code)::varchar(30),
         sqlc.arg(name)::varchar(100),
-        sqlc.narg(admin_user_id)::int
+        sqlc.narg(admin_user_id)::int,
+        sqlc.narg(app_url)::varchar(255)
     )
     RETURNING *
 ),
@@ -65,7 +67,8 @@ logged AS (
         jsonb_build_object(
             'code', created.code,
             'name', created.name,
-            'admin_user_id', created.admin_user_id
+            'admin_user_id', created.admin_user_id,
+            'app_url', created.app_url
         ),
         sqlc.narg(ip_address)::varchar(45),
         actor.name,
@@ -80,7 +83,7 @@ CROSS JOIN (SELECT COUNT(*) FROM logged) AS audit_saved;
 
 -- name: UpdateRegistryModule :one
 WITH previous AS (
-    SELECT code, name, admin_user_id
+    SELECT code, name, admin_user_id, app_url
     FROM permission_modules
     WHERE code = sqlc.arg(code)::varchar(30)
     FOR UPDATE
@@ -89,10 +92,11 @@ updated AS (
     UPDATE permission_modules m
     SET name = sqlc.arg(name)::varchar(100),
         admin_user_id = sqlc.narg(admin_user_id)::int,
+        app_url = sqlc.narg(app_url)::varchar(255),
         updated_at = NOW()
     FROM previous
     WHERE m.code = previous.code
-    RETURNING m.code, m.name, m.admin_user_id
+    RETURNING m.code, m.name, m.admin_user_id, m.app_url
 ),
 logged AS (
     INSERT INTO audit_logs (
@@ -105,12 +109,14 @@ logged AS (
         jsonb_build_object(
             'code', previous.code,
             'name', previous.name,
-            'admin_user_id', previous.admin_user_id
+            'admin_user_id', previous.admin_user_id,
+            'app_url', previous.app_url
         ),
         jsonb_build_object(
             'code', updated.code,
             'name', updated.name,
-            'admin_user_id', updated.admin_user_id
+            'admin_user_id', updated.admin_user_id,
+            'app_url', updated.app_url
         ),
         sqlc.narg(ip_address)::varchar(45),
         actor.name,

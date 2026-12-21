@@ -8,14 +8,16 @@ import (
 )
 
 type createModuleRequest struct {
-	Code        string `json:"code"`
-	Name        string `json:"name"`
-	AdminUserID *int32 `json:"admin_user_id"`
+	Code        string  `json:"code"`
+	Name        string  `json:"name"`
+	AdminUserID *int32  `json:"admin_user_id"`
+	AppURL      *string `json:"app_url"`
 }
 
 type updateModuleRequest struct {
-	Name        string `json:"name"`
-	AdminUserID *int32 `json:"admin_user_id"`
+	Name        string  `json:"name"`
+	AdminUserID *int32  `json:"admin_user_id"`
+	AppURL      *string `json:"app_url"`
 }
 
 type createDomainRequest struct {
@@ -40,6 +42,7 @@ type moduleResponse struct {
 	Name            string    `json:"name"`
 	AdminUserID     *int32    `json:"admin_user_id"`
 	AdminName       *string   `json:"admin_name"`
+	AppURL          *string   `json:"app_url"`
 	DomainCount     int32     `json:"domain_count"`
 	PermissionCount int32     `json:"permission_count"`
 	CreatedAt       time.Time `json:"created_at"`
@@ -81,6 +84,7 @@ type referenceResponse struct {
 func toModuleResponse(m registry_usecase.Module) moduleResponse {
 	return moduleResponse{
 		Code: m.Code, Name: m.Name, AdminUserID: m.AdminUserID, AdminName: m.AdminName,
+		AppURL:      m.AppURL,
 		DomainCount: m.DomainCount, PermissionCount: m.PermissionCount,
 		CreatedAt: m.CreatedAt.In(utils.WIB),
 	}

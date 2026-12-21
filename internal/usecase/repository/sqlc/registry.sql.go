@@ -153,32 +153,34 @@ func (q *Queries) CreateRegistryDomain(ctx context.Context, arg CreateRegistryDo
 
 const createRegistryModule = `-- name: CreateRegistryModule :one
 WITH created AS (
-    INSERT INTO permission_modules (code, name, admin_user_id)
+    INSERT INTO permission_modules (code, name, admin_user_id, app_url)
     VALUES (
         $1::varchar(30),
         $2::varchar(100),
-        $3::int
+        $3::int,
+        $4::varchar(255)
     )
-    RETURNING code, name, admin_user_id, created_at, updated_at
+    RETURNING code, name, admin_user_id, created_at, updated_at, app_url
 ),
 logged AS (
     INSERT INTO audit_logs (
         user_id, action, resource, new_value, ip_address, actor_name, actor_email
     )
     SELECT
-        $4::int,
+        $5::int,
         'PERMISSION_MODULE_CREATED',
         'permission_modules',
         jsonb_build_object(
             'code', created.code,
             'name', created.name,
-            'admin_user_id', created.admin_user_id
+            'admin_user_id', created.admin_user_id,
+            'app_url', created.app_url
         ),
-        $5::varchar(45),
+        $6::varchar(45),
         actor.name,
         actor.email
     FROM created
-    LEFT JOIN users actor ON actor.id = $4::int
+    LEFT JOIN users actor ON actor.id = $5::int
     RETURNING id
 )
 SELECT created.code
@@ -190,6 +192,7 @@ type CreateRegistryModuleParams struct {
 	Code        string
 	Name        string
 	AdminUserID sql.NullInt32
+	AppUrl      sql.NullString
 	ActorID     int32
 	IpAddress   sql.NullString
 }
@@ -199,6 +202,7 @@ func (q *Queries) CreateRegistryModule(ctx context.Context, arg CreateRegistryMo
 		arg.Code,
 		arg.Name,
 		arg.AdminUserID,
+		arg.AppUrl,
 		arg.ActorID,
 		arg.IpAddress,
 	)
@@ -413,6 +417,7 @@ SELECT
     m.name,
     m.admin_user_id,
     u.name AS admin_name,
+    m.app_url,
     (SELECT COUNT(*) FROM permission_domains d WHERE d.module_code = m.code)::int AS domain_count,
     (SELECT COUNT(*) FROM permissions p WHERE p.module_code = m.code)::int AS permission_count,
     m.created_at
@@ -427,6 +432,7 @@ type ListRegistryModulesRow struct {
 	Name            string
 	AdminUserID     sql.NullInt32
 	AdminName       sql.NullString
+	AppUrl          sql.NullString
 	DomainCount     int32
 	PermissionCount int32
 	CreatedAt       time.Time
@@ -446,6 +452,7 @@ func (q *Queries) ListRegistryModules(ctx context.Context, code sql.NullString) 
 			&i.Name,
 			&i.AdminUserID,
 			&i.AdminName,
+			&i.AppUrl,
 			&i.DomainCount,
 			&i.PermissionCount,
 			&i.CreatedAt,
@@ -836,7 +843,7 @@ func (q *Queries) SetRegistryDomainStatus(ctx context.Context, arg SetRegistryDo
 
 const updateRegistryModule = `-- name: UpdateRegistryModule :one
 WITH previous AS (
-    SELECT code, name, admin_user_id
+    SELECT code, name, admin_user_id, app_url
     FROM permission_modules
     WHERE code = $1::varchar(30)
     FOR UPDATE
@@ -845,35 +852,38 @@ updated AS (
     UPDATE permission_modules m
     SET name = $2::varchar(100),
         admin_user_id = $3::int,
+        app_url = $4::varchar(255),
         updated_at = NOW()
     FROM previous
     WHERE m.code = previous.code
-    RETURNING m.code, m.name, m.admin_user_id
+    RETURNING m.code, m.name, m.admin_user_id, m.app_url
 ),
 logged AS (
     INSERT INTO audit_logs (
         user_id, action, resource, old_value, new_value, ip_address, actor_name, actor_email
     )
     SELECT
-        $4::int,
+        $5::int,
         'PERMISSION_MODULE_UPDATED',
         'permission_modules',
         jsonb_build_object(
             'code', previous.code,
             'name', previous.name,
-            'admin_user_id', previous.admin_user_id
+            'admin_user_id', previous.admin_user_id,
+            'app_url', previous.app_url
         ),
         jsonb_build_object(
             'code', updated.code,
             'name', updated.name,
-            'admin_user_id', updated.admin_user_id
+            'admin_user_id', updated.admin_user_id,
+            'app_url', updated.app_url
         ),
-        $5::varchar(45),
+        $6::varchar(45),
         actor.name,
         actor.email
     FROM updated
     JOIN previous ON previous.code = updated.code
-    LEFT JOIN users actor ON actor.id = $4::int
+    LEFT JOIN users actor ON actor.id = $5::int
     RETURNING id
 )
 SELECT updated.code
@@ -885,6 +895,7 @@ type UpdateRegistryModuleParams struct {
 	Code        string
 	Name        string
 	AdminUserID sql.NullInt32
+	AppUrl      sql.NullString
 	ActorID     int32
 	IpAddress   sql.NullString
 }
@@ -894,6 +905,7 @@ func (q *Queries) UpdateRegistryModule(ctx context.Context, arg UpdateRegistryMo
 		arg.Code,
 		arg.Name,
 		arg.AdminUserID,
+		arg.AppUrl,
 		arg.ActorID,
 		arg.IpAddress,
 	)

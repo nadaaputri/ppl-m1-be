@@ -20,11 +20,16 @@ func (u *Usecase) CreateModule(ctx context.Context, actor Actor, in ModuleInput)
 	if err != nil {
 		return Module{}, err
 	}
+	appURL, err := normalizeAppURL(in.AppURL)
+	if err != nil {
+		return Module{}, err
+	}
 	if err := u.checkAdmin(ctx, in.AdminUserID, in.Code); err != nil {
 		return Module{}, err
 	}
 	code, err := u.store.CreateRegistryModule(ctx, sqlc.CreateRegistryModuleParams{
 		Code: in.Code, Name: name, AdminUserID: utils.NullInt32(in.AdminUserID),
+		AppUrl:  appURL,
 		ActorID: actor.UserID, IpAddress: utils.NullText(actor.IP),
 	})
 	if err != nil {
@@ -33,7 +38,8 @@ func (u *Usecase) CreateModule(ctx context.Context, actor Actor, in ModuleInput)
 	return u.module(ctx, code)
 }
 
-// UpdateModule mengganti nama dan admin modul; AdminUserID nil berarti mencabut admin.
+// UpdateModule mengganti nama, admin, dan alamat aplikasi modul; AdminUserID nil berarti
+// mencabut admin, AppURL nil atau kosong berarti mengosongkan alamat aplikasi.
 func (u *Usecase) UpdateModule(ctx context.Context, actor Actor, in ModuleInput) (Module, error) {
 	if _, err := u.module(ctx, in.Code); err != nil {
 		return Module{}, err
@@ -42,11 +48,16 @@ func (u *Usecase) UpdateModule(ctx context.Context, actor Actor, in ModuleInput)
 	if err != nil {
 		return Module{}, err
 	}
+	appURL, err := normalizeAppURL(in.AppURL)
+	if err != nil {
+		return Module{}, err
+	}
 	if err := u.checkAdmin(ctx, in.AdminUserID, in.Code); err != nil {
 		return Module{}, err
 	}
 	code, err := u.store.UpdateRegistryModule(ctx, sqlc.UpdateRegistryModuleParams{
 		Code: in.Code, Name: name, AdminUserID: utils.NullInt32(in.AdminUserID),
+		AppUrl:  appURL,
 		ActorID: actor.UserID, IpAddress: utils.NullText(actor.IP),
 	})
 	if errors.Is(err, sql.ErrNoRows) {
@@ -111,6 +122,7 @@ func toModule(row sqlc.ListRegistryModulesRow) Module {
 	return Module{
 		Code: row.Code, Name: row.Name,
 		AdminUserID: utils.Int32Ptr(row.AdminUserID), AdminName: utils.StringPtr(row.AdminName),
+		AppURL:      utils.StringPtr(row.AppUrl),
 		DomainCount: row.DomainCount, PermissionCount: row.PermissionCount,
 		CreatedAt: row.CreatedAt,
 	}

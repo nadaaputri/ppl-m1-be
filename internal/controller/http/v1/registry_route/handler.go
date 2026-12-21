@@ -31,7 +31,7 @@ func (h *Handler) CreateModule(c *gin.Context) {
 		return
 	}
 	module, err := h.uc.CreateModule(c.Request.Context(), actor(c), registry_usecase.ModuleInput{
-		Code: req.Code, Name: req.Name, AdminUserID: req.AdminUserID,
+		Code: req.Code, Name: req.Name, AdminUserID: req.AdminUserID, AppURL: req.AppURL,
 	})
 	if err != nil {
 		h.writeError(c, err)
@@ -46,7 +46,7 @@ func (h *Handler) UpdateModule(c *gin.Context) {
 		return
 	}
 	module, err := h.uc.UpdateModule(c.Request.Context(), actor(c), registry_usecase.ModuleInput{
-		Code: c.Param("code"), Name: req.Name, AdminUserID: req.AdminUserID,
+		Code: c.Param("code"), Name: req.Name, AdminUserID: req.AdminUserID, AppURL: req.AppURL,
 	})
 	if err != nil {
 		h.writeError(c, err)

@@ -27,6 +27,8 @@ const (
 	CodeOldPasswordInvalid    = "OLD_PASSWORD_INVALID"
 	CodeDatabaseUnavailable   = "DATABASE_UNAVAILABLE"
 	CodePermissionConflict    = "PERMISSION_CONFLICT"
+	CodeModuleNotAllowed      = "MODULE_NOT_ALLOWED"
+	CodeInvalidHandoffCode    = "INVALID_HANDOFF_CODE"
 	CodePermissionInUse       = "PERMISSION_IN_USE"
 	CodeActionReviewed        = "ACTION_ALREADY_REVIEWED"
 	CodePermissionReviewed    = "PERMISSION_ALREADY_REVIEWED"

@@ -166,6 +166,7 @@ type PermissionModule struct {
 	AdminUserID sql.NullInt32
 	CreatedAt   time.Time
 	UpdatedAt   time.Time
+	AppUrl      sql.NullString
 }
 
 type RevokedToken struct {
@@ -188,6 +189,15 @@ type Role struct {
 type RolePermission struct {
 	RoleID         int32
 	PermissionCode string
+}
+
+type SsoHandoffCode struct {
+	CodeHash   string
+	UserID     int32
+	ModuleCode string
+	ExpiresAt  time.Time
+	UsedAt     sql.NullTime
+	CreatedAt  time.Time
 }
 
 type User struct {

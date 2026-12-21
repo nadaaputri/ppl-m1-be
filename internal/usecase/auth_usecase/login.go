@@ -91,3 +91,17 @@ func (u *Usecase) auditLoginSuccess(ctx context.Context, user sqlc.GetUserByEmai
 		ActorName: user.Name, IP: ip,
 	})
 }
+
+// IssueForEmail menerbitkan token untuk akun tanpa memeriksa kata sandi. Hanya dipakai
+// setelah identitas akun sudah dibuktikan dengan cara lain (kode serah-terima login).
+// Status akun, peran, dan divisi tetap diperiksa ulang seperti saat login.
+func (u *Usecase) IssueForEmail(ctx context.Context, email, ip string) (LoginResult, error) {
+	user, err := u.findUser(ctx, normalizeEmail(email))
+	if err != nil {
+		return LoginResult{}, err
+	}
+	if user.ID == 0 || accountFailureReason(user) != "" {
+		return LoginResult{}, ErrInvalidCredentials
+	}
+	return u.issueToken(ctx, user, ip)
+}
