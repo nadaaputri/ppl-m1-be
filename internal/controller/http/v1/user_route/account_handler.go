@@ -84,7 +84,9 @@ func (h *Handler) UpdateUser(c *gin.Context) {
 	if !ok {
 		return
 	}
-	in := toUpdateAccountInput(req, id, middleware.GetClaims(c).UserID, c.ClientIP())
+	claims := middleware.GetClaims(c)
+	in := toUpdateAccountInput(req, id, claims.UserID, c.ClientIP())
+	in.ActorIsSuper = claims.IsSuperAdmin
 	account, err := h.uc.UpdateAccount(c.Request.Context(), in)
 	if err != nil {
 		h.writeAccountError(c, err)
@@ -128,6 +130,8 @@ func (h *Handler) writeAccountError(c *gin.Context, err error) {
 		httpserver.Fail(c, http.StatusConflict, httpserver.CodeEmailDuplicate, "Email sudah terdaftar")
 	case errors.Is(err, user_usecase.ErrUserNotFound):
 		httpserver.Fail(c, http.StatusNotFound, httpserver.CodeUserNotFound, "Pengguna tidak ditemukan")
+	case errors.Is(err, user_usecase.ErrOwnAccess):
+		httpserver.Fail(c, http.StatusForbidden, httpserver.CodeForbidden, err.Error())
 	default:
 		slog.Error("tambah akun gagal", "error", err)
 		httpserver.Fail(c, http.StatusInternalServerError, httpserver.CodeInternal, "Terjadi kesalahan pada server")
@@ -152,7 +156,7 @@ func userListInput(c *gin.Context) (user_usecase.AccountListInput, bool) {
 	if !ok {
 		return user_usecase.AccountListInput{}, false
 	}
-	partnerID, ok := middleware.PartnerFilter(c)
+	partnerID, ok := httpserver.QueryInt32(c, "partner_id")
 	if !ok {
 		return user_usecase.AccountListInput{}, false
 	}
@@ -219,16 +223,9 @@ func deactivateInput(c *gin.Context) (user_usecase.StatusInput, bool) {
 	if !ok {
 		return user_usecase.StatusInput{}, false
 	}
-	scope, ok := middleware.PartnerScope(c)
-	if !ok {
-		return user_usecase.StatusInput{}, false
-	}
 	return user_usecase.StatusInput{
-		ActorID:      middleware.GetClaims(c).UserID,
-		PartnerScope: scope,
-		TargetID:     id,
-		Active:       false,
-		IP:           c.ClientIP(),
+		ActorID: middleware.GetClaims(c).UserID,
+		TargetID: id, Active: false, IP: c.ClientIP(),
 	}, true
 }
 
@@ -241,10 +238,9 @@ func statusInput(c *gin.Context) (user_usecase.StatusInput, bool) {
 	if !ok {
 		return user_usecase.StatusInput{}, false
 	}
-	scope, ok := middleware.PartnerScope(c)
 	return user_usecase.StatusInput{
-		ActorID: middleware.GetClaims(c).UserID, PartnerScope: scope, TargetID: id, Active: *req.IsActive, IP: c.ClientIP(),
-	}, ok
+		ActorID: middleware.GetClaims(c).UserID, TargetID: id, Active: *req.IsActive, IP: c.ClientIP(),
+	}, true
 }
 
 func bindStatus(c *gin.Context) (statusRequest, bool) {

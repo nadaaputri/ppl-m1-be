@@ -78,6 +78,7 @@ type AccountListResult struct {
 
 type UpdateAccountInput struct {
 	ActorID       int32
+	ActorIsSuper  bool
 	TargetID      int32
 	Name          *string
 	Role          *string
