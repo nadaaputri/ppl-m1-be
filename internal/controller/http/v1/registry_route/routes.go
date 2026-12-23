@@ -18,7 +18,7 @@ func Mount(rg *gin.RouterGroup, uc *registry_usecase.Usecase, tokens *utils.Toke
 	registry.GET("/reference", h.Reference)
 	registry.POST("/domains", h.CreateDomain)
 
-	admin := registry.Group("", middleware.RequireSuperAdmin())
+	admin := registry.Group("", middleware.RequirePermission("iam.permission.manage"))
 	admin.POST("/modules", h.CreateModule)
 	admin.PATCH("/modules/:code", h.UpdateModule)
 	registry.GET("/permissions", h.ListPermissions)
