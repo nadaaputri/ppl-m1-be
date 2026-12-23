@@ -36,35 +36,43 @@ func toPermissions(rows []sqlc.ListPermissionsRow) []Permission {
 }
 
 func (u *Usecase) GetRolePermissions(ctx context.Context, roleID int32) ([]string, error) {
-	_, err := u.store.GetGlobalRoleByID(ctx, roleID)
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil, ErrRoleNotFound
-	}
-	if err != nil {
+	if _, err := u.globalRole(ctx, roleID); err != nil {
 		return nil, err
 	}
 	return u.store.GetRolePermissionCodes(ctx, roleID)
 }
 
-func (u *Usecase) SetRolePermissions(
-	ctx context.Context,
-	roleID int32,
-	codes []string,
-	actorID int32,
-	ip string,
-) error {
-	if _, err := u.GetRolePermissions(ctx, roleID); err != nil {
+func (u *Usecase) globalRole(ctx context.Context, id int32) (sqlc.Role, error) {
+	role, err := u.store.GetGlobalRoleByID(ctx, id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return role, ErrRoleNotFound
+	}
+	return role, err
+}
+
+func (u *Usecase) SetRolePermissions(ctx context.Context, roleID int32, codes []string, actor Actor) error {
+	role, err := u.globalRole(ctx, roleID)
+	if err != nil {
 		return err
 	}
 	if err := u.validatePermissionCodes(ctx, codes); err != nil {
 		return err
 	}
-	return u.store.SetRolePermissions(ctx, sqlc.SetRolePermissionsParams{
-		RoleID:          roleID,
-		PermissionCodes: strings.Join(codes, ","),
-		ActorID:         actorID,
-		IpAddress:       utils.NullText(ip),
-	})
+	current, err := u.store.GetRolePermissionCodes(ctx, roleID)
+	if err != nil {
+		return err
+	}
+	if err := actor.canSet(role.Code, current, codes); err != nil {
+		return err
+	}
+	return u.store.SetRolePermissions(ctx, setParams(roleID, codes, actor))
+}
+
+func setParams(roleID int32, codes []string, actor Actor) sqlc.SetRolePermissionsParams {
+	return sqlc.SetRolePermissionsParams{
+		RoleID: roleID, PermissionCodes: strings.Join(codes, ","),
+		ActorID: actor.ID, IpAddress: utils.NullText(actor.IP),
+	}
 }
 
 func (u *Usecase) validatePermissionCodes(ctx context.Context, codes []string) error {

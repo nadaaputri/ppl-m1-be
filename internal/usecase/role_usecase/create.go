@@ -17,6 +17,9 @@ func (u *Usecase) Create(ctx context.Context, in CreateInput) (Role, error) {
 	if err := u.validatePermissionCodes(ctx, in.PermissionCodes); err != nil {
 		return Role{}, err
 	}
+	if err := in.Actor.canGrant(in.PermissionCodes); err != nil {
+		return Role{}, err
+	}
 	row, err := u.store.CreateRole(ctx, toCreateParams(in))
 	if utils.IsUniqueViolation(err) {
 		return Role{}, ErrCodeTaken
@@ -40,7 +43,7 @@ func toCreateParams(in CreateInput) sqlc.CreateRoleParams {
 			String: description, Valid: description != "",
 		},
 		PermissionCodes: strings.Join(in.PermissionCodes, ","),
-		ActorID:         in.ActorID,
-		IpAddress:       utils.NullText(in.IP),
+		ActorID:         in.Actor.ID,
+		IpAddress:       utils.NullText(in.Actor.IP),
 	}
 }

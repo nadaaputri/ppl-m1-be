@@ -57,8 +57,7 @@ type CreateInput struct {
 	Name            string
 	Description     string
 	PermissionCodes []string
-	ActorID         int32
-	IP              string
+	Actor           Actor
 }
 
 type Permission struct {
