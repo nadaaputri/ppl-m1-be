@@ -77,3 +77,25 @@ func TestCreateDivisionPassesGuardWithCreatePermission(t *testing.T) {
 		t.Fatalf("seharusnya lolos guard, didapat %d", code)
 	}
 }
+
+func TestGetDivisionPermissionsNeedsViewPermission(t *testing.T) {
+	req := httptest.NewRequest(http.MethodGet, "/divisions/abc/permissions", nil)
+	if code := serve(t, []string{"iam.division.assign"}, req); code != http.StatusForbidden {
+		t.Fatalf("tanpa iam.division.view seharusnya 403, didapat %d", code)
+	}
+}
+
+func TestSetDivisionPermissionsNeedsAssignPermission(t *testing.T) {
+	req := httptest.NewRequest(http.MethodPut, "/divisions/abc/permissions", strings.NewReader("{}"))
+	if code := serve(t, []string{"iam.division.view"}, req); code != http.StatusForbidden {
+		t.Fatalf("tanpa iam.division.assign seharusnya 403, didapat %d", code)
+	}
+}
+
+func TestSetDivisionPermissionsPassesGuardWithAssignPermission(t *testing.T) {
+	req := httptest.NewRequest(http.MethodPut, "/divisions/abc/permissions", strings.NewReader("{}"))
+	code := serve(t, []string{"iam.division.assign"}, req)
+	if code == http.StatusForbidden || code == http.StatusUnauthorized {
+		t.Fatalf("seharusnya lolos guard, didapat %d", code)
+	}
+}
