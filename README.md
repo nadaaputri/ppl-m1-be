@@ -62,40 +62,42 @@ bahwa seluruh acceptance criteria telah selesai.
   ----------------------------------------------------------------------------
   Area                    Implementasi yang tersedia   Catatan
   ----------------------- ---------------------------- -----------------------
-  M1-US1 --- Login dan    Login JWT HS256, pemeriksaan Penerapan permission
-  hak akses               akun aktif saat login, klaim dan division pada route
-                          role/division/partner/unit   belum menyeluruh.
-                          usaha, permission role dalam 
-                          token, middleware            
-                          autentikasi dan helper       
-                          authorization                
+  M1-US1 --- Login dan    Login JWT HS256, pemeriksaan Semua route M1 dijaga
+  hak akses               akun aktif saat login, klaim slug `iam.*` lewat
+                          role/division/partner/unit   `RequirePermission`.
+                          usaha, permission dari role  Hak akses dipasang ke
+                          dan division dalam token,    role dan division
+                          middleware autentikasi dan   melalui web, bukan
+                          guard permission             dikunci ke Super Admin.
 
-  M1-US2 --- Audit log    Tabel audit log, pencatatan  Route audit partner
-                          aktivitas penting, endpoint  memeriksa role partner
-                          audit log partner dan        dan permission
-                          platform, pagination, urutan `m1.audit.read`.
+  M1-US2 --- Audit log    Tabel audit log, pencatatan  Kedua route audit
+                          aktivitas penting, endpoint  memakai slug
+                          audit log partner dan        `iam.audit-log.view`.
+                          platform, pagination, urutan
                           terbaru lebih dahulu
 
-  M1-US3 --- Pengelolaan  Create, list, detail,        Route pengelolaan akun
-  akun                    update, aktivasi, dan        dibatasi untuk Super
-                          deaktivasi akun; soft        Admin. Khusus
-                          deactivation; audit          `POST /users` juga
-                          perubahan akun, division     menerima `X-Service-Key`
-                          opsional saat membuat akun   dari M3.
+  M1-US3 --- Pengelolaan  Create, list, detail,        Route dijaga slug
+  akun                    update, aktivasi, dan        `iam.user.*`. Khusus
+                          deaktivasi akun; soft        `POST /users` juga
+                          deactivation; audit          menerima `X-Service-Key`
+                          perubahan akun, division     dari M3.
+                          opsional saat membuat akun
 
   M1-US4 --- Ubah kata    Verifikasi kata sandi lama,  Tersedia melalui
   sandi                   validasi kata sandi baru,    endpoint
                           konfirmasi, bcrypt, dan      change-password.
                           pencatatan audit             
 
-  Role                    List/create role global,     Belum ada endpoint
-                          melihat katalog permission,  update/delete/status
-                          melihat dan mengganti        role.
-                          permission role              
+  Role                    List/create role global,     Slug `iam.role.*` dan
+                          melihat katalog permission,  `iam.permission.view`.
+                          melihat dan mengganti        Belum ada endpoint
+                          permission role              update/delete/status
+                                                       role.
 
-  Division                List dan create division     Belum ada endpoint
-                          global                       update/delete/status
-                                                       division.
+  Division                List dan create division     Slug `iam.division.*`.
+                          global, melihat dan          Belum ada endpoint
+                          mengganti permission         update/delete/status
+                          division                     division.
 
   Integrasi M3--M1        `POST /users` menerima       Kunci M3 diatur lewat
                           `X-Service-Key` dari M3      `M3_SERVICE_KEY`.
@@ -546,17 +548,19 @@ Middleware yang tersedia pada source code:
                                       dialihkan ke JWT. Hanya dipasang
                                       pada `POST /users`.
 
-  `RequireRole`                       Membatasi route berdasarkan role;
-                                      Super Admin dilewatkan oleh helper
-                                      ini.
-
-  `RequireSuperAdmin`                 Membatasi route khusus Super Admin.
-
   `RequirePermission`                 Memeriksa kode permission pada
-                                      klaim JWT.
+                                      klaim JWT dengan pencocokan slug
+                                      persis. Super Admin selalu lolos.
+                                      Dipasang pada seluruh route M1.
+
+  `RequireRole`, `RequireSuperAdmin`  Helper tersedia tetapi tidak
+                                      dipakai route produksi.
 
   `RequireDivision`                   Membatasi route berdasarkan kode
-                                      division yang ditentukan.
+                                      division yang ditentukan. Belum
+                                      dipasang pada route M1, disimpan
+                                      untuk kriteria akses lintas
+                                      division.
   -----------------------------------------------------------------------
 
 ### Pembatasan route yang terpasang saat ini
@@ -570,48 +574,121 @@ Middleware yang tersedia pada source code:
 
   `/auth/change-password`             JWT valid dan belum dicabut
 
-  `POST /users`                       JWT valid dan Super Admin, atau
-                                      header `X-Service-Key` milik M3
-                                      (hanya untuk role `partner`).
+  `POST /users`                       `iam.user.create`, atau header
+                                      `X-Service-Key` milik M3 (hanya
+                                      untuk role `partner`).
 
-  `GET /users`, `/users/{id}`, dan    JWT valid dan Super Admin.
-  `/users/{id}/status`                
+  `GET /users`, `GET /users/{id}`     `iam.user.view`
 
-  `/roles` dan turunannya             JWT valid dan Super Admin.
+  `PATCH /users/{id}`                 `iam.user.edit`
 
-  `/permissions`                      JWT valid dan Super Admin.
+  `PATCH /users/{id}/status`,         `iam.user.deactivate`
+  `DELETE /users/{id}`                
 
-  `/permission-registry/*`            JWT valid dan permission
-                                      `iam.permission.submit` (Super
-                                      Admin dan admin modul). Modul,
-                                      persetujuan hak akses, dan
-                                      persetujuan aksi khusus Super
-                                      Admin.
+  `GET /roles`,                       `iam.role.view`
+  `GET /roles/{id}/permissions`       
 
-  `/divisions`                        JWT valid dan Super Admin.
+  `POST /roles`                       `iam.role.create`
 
-  `/audit-logs`                       JWT valid, role partner, dan
-                                      permission `m1.audit.read`.
+  `PUT /roles/{id}/permissions`       `iam.role.assign`
 
-  `/platform/audit-logs`              JWT valid dan Super Admin.
+  `GET /permissions`                  `iam.permission.view`
+
+  `/permission-registry/*`            `iam.permission.submit` (Super
+                                      Admin dan admin modul). Persetujuan
+                                      hak akses dan aksi, modul, dan
+                                      status domain memakai
+                                      `iam.permission.manage`.
+
+  `GET /divisions`,                   `iam.division.view`
+  `GET /divisions/{id}/permissions`   
+
+  `POST /divisions`                   `iam.division.create`
+
+  `PUT /divisions/{id}/permissions`   `iam.division.assign`
+
+  `/audit-logs`                       `iam.audit-log.view`
+
+  `/platform/audit-logs`              `iam.audit-log.view`
   -----------------------------------------------------------------------
+
+Seluruh route di atas juga memerlukan JWT valid yang belum dicabut,
+kecuali jalur `X-Service-Key` pada `POST /users`.
+
+### Daftar slug `iam`
+
+  -----------------------------------------------------------------------
+  Slug                                Dipakai oleh
+  ----------------------------------- -----------------------------------
+  `iam.user.view`                     `GET /users`, `GET /users/{id}`
+
+  `iam.user.create`                   `POST /users`
+
+  `iam.user.edit`                     `PATCH /users/{id}`
+
+  `iam.user.deactivate`               `PATCH /users/{id}/status`,
+                                      `DELETE /users/{id}`
+
+  `iam.role.view`                     `GET /roles`, permission role
+
+  `iam.role.create`                   `POST /roles`
+
+  `iam.role.assign`                   `PUT /roles/{id}/permissions`
+
+  `iam.division.view`                 `GET /divisions`, permission
+                                      division
+
+  `iam.division.create`               `POST /divisions`
+
+  `iam.division.assign`               `PUT /divisions/{id}/permissions`
+
+  `iam.permission.view`               `GET /permissions`
+
+  `iam.permission.submit`             Registry: ajukan dan kelola hak
+                                      akses milik sendiri. Otomatis
+                                      ada untuk Super Admin dan admin
+                                      modul.
+
+  `iam.permission.manage`             Registry: setujui atau tolak,
+                                      kelola modul dan status domain.
+                                      Otomatis ada untuk Super Admin.
+
+  `iam.audit-log.view`                `GET /audit-logs`,
+                                      `GET /platform/audit-logs`
+  -----------------------------------------------------------------------
+
+Slug didaftarkan lewat `POST /permission-registry/permissions` dengan
+modul `identify-access` dan domain `iam`, lalu dipasang ke role atau
+division dari antarmuka web. Slug `submit` dan `manage` ditambahkan
+oleh query login, tidak dari tabel `permissions`.
 
 ### Catatan authorization yang penting
 
 Keterangan berikut menggambarkan source code yang diperiksa:
 
--   `RequirePermission` dan `RequireDivision` sudah tersedia sebagai
-    helper middleware, tetapi belum dipasang pada seluruh route yang
-    memerlukan pemeriksaan tersebut.
--   Login saat ini mengambil permission dari `role_permissions`. Tabel
-    `division_permissions` ada pada schema, tetapi belum digunakan dalam
-    query login yang diperiksa.
+-   `RequirePermission` dipasang pada seluruh route M1. Tidak ada route
+    produksi yang dikunci ke Super Admin secara tetap.
+-   Permission pada token berasal dari gabungan `role_permissions` dan
+    `division_permissions` (hanya yang berstatus `approved`).
 -   Route M1 memakai `AuthenticateCurrent`, yang membaca ulang akun,
-    role, division, dan permission pada setiap request. Akun atau role
+    role, division, dan permission pada setiap request. Perubahan hak
+    akses langsung berlaku untuk endpoint M1, dan akun atau role
     nonaktif ditolak walau token belum kedaluwarsa.
--   Perubahan role atau permission setelah token diterbitkan tidak
-    otomatis memperbarui klaim token yang sudah dimiliki pengguna.
-    Pengguna perlu login kembali untuk memperoleh token baru.
+-   Klaim `permissions` pada token yang sudah diterbitkan tidak berubah.
+    Modul lain yang hanya membaca klaim JWT baru melihat perubahan
+    setelah pengguna login kembali atau token kedaluwarsa.
+-   Aturan anti eskalasi untuk non Super Admin: tidak boleh mengubah
+    role atau division miliknya sendiri (`PATCH /users/{id}`), tidak
+    boleh mengubah permission role atau division miliknya sendiri, dan
+    hanya boleh menambahkan slug yang ia miliki saat membuat role atau
+    mengganti permission role dan division. Pelanggaran dijawab 403.
+    Aturan ini belum berlaku untuk pemilihan role saat `POST /users`.
+-   `GET /audit-logs` tetap menyaring berdasarkan `partner_id` token.
+    Pemegang slug tanpa `partner_id` mendapat 403 di route ini dan
+    memakai `/platform/audit-logs`.
+-   Pemegang `iam.permission.manage` dapat menyetujui pengajuannya
+    sendiri karena belum ada pencatatan pengaju. Berikan slug ini secara
+    terbatas.
 -   Pemeriksaan JWT pada M1 tidak otomatis mengamankan endpoint M2--M5.
     Setiap modul harus menerapkan validasi token dan authorization pada
     API miliknya.
@@ -669,9 +746,11 @@ Base path seluruh resource M1:
 
 ### Users
 
-Seluruh route `/users` memerlukan Bearer JWT Super Admin. Satu-satunya
-pengecualian adalah `POST /users`, yang juga menerima header
-`X-Service-Key` milik M3.
+Seluruh route `/users` memerlukan Bearer JWT dengan slug `iam.user.*`
+sesuai tabel pembatasan route (Super Admin selalu lolos). Pengecualian
+adalah `POST /users`, yang juga menerima header `X-Service-Key` milik
+M3. Pemegang slug melihat seluruh akun. Non Super Admin tidak boleh
+mengubah role atau division akunnya sendiri lewat `PATCH /users/{id}`.
 
   -----------------------------------------------------------------------
   Method                  Endpoint                Fungsi
@@ -706,8 +785,8 @@ Filter daftar akun:
                                                   default 20, maksimal
                                                   100.
 
-  `partner_id`            integer                 Filter partner untuk
-                                                  Super Admin.
+  `partner_id`            integer                 Filter partner
+                                                  (opsional).
 
   `q`                     string                  Pencarian nama atau
                                                   email.
@@ -828,15 +907,19 @@ Alur dan aturan:
 
 ### Roles dan permissions
 
-Route berikut hanya dapat diakses Super Admin.
+Setiap route dijaga slug permission (Super Admin selalu lolos).
 
-  Method   Endpoint                    Fungsi
-  -------- --------------------------- ------------------------------------
-  GET      `/roles`                    Daftar role global.
-  POST     `/roles`                    Membuat role global.
-  GET      `/roles/{id}/permissions`   Melihat permission role.
-  PUT      `/roles/{id}/permissions`   Mengganti seluruh permission role.
-  GET      `/permissions`              Melihat katalog permission.
+  Method   Endpoint                    Slug                    Fungsi
+  -------- --------------------------- ----------------------- ---------------------
+  GET      `/roles`                    `iam.role.view`         Daftar role global.
+  POST     `/roles`                    `iam.role.create`       Membuat role global.
+  GET      `/roles/{id}/permissions`   `iam.role.view`         Melihat permission role.
+  PUT      `/roles/{id}/permissions`   `iam.role.assign`       Mengganti permission role.
+  GET      `/permissions`              `iam.permission.view`   Melihat katalog permission.
+
+Pengguna non Super Admin hanya boleh menyertakan slug yang ia miliki
+saat membuat role atau mengganti permission role, dan tidak boleh
+mengubah permission role miliknya sendiri. Pelanggaran dijawab 403.
 
 Filter daftar role:
 
@@ -852,8 +935,8 @@ Contoh membuat role:
   "name": "Supervisor Gudang",
   "description": "Mengelola aktivitas gudang",
   "permission_codes": [
-    "m1.users.read",
-    "m1.audit.read"
+    "iam.user.view",
+    "iam.audit-log.view"
   ]
 }
 ```
@@ -863,8 +946,8 @@ Contoh mengganti permission role:
 ``` json
 {
   "permission_codes": [
-    "m1.users.read",
-    "m1.audit.read"
+    "iam.user.view",
+    "iam.audit-log.view"
   ]
 }
 ```
@@ -881,7 +964,9 @@ menerima slug `approved`; slug yang tidak ada, `pending`, atau
 
 Mengikuti Kontrak Standar Slug RBAC v1.2. Semua route berada di bawah
 `/permission-registry` dan memerlukan permission
-`iam.permission.submit`.
+`iam.permission.submit`. Endpoint persetujuan, modul, dan status
+domain memerlukan `iam.permission.manage`. Pemegang `manage` harus
+juga memegang `submit`.
 
   Method   Endpoint                               Akses
   -------- -------------------------------------- ---------------------
@@ -890,15 +975,15 @@ Mengikuti Kontrak Standar Slug RBAC v1.2. Semua route berada di bawah
   POST     `/permissions`                         Super Admin, admin modul
   PATCH    `/permissions/{slug}`                  Super Admin, admin modul pemilik
   DELETE   `/permissions/{slug}`                  Super Admin, admin modul pemilik
-  POST     `/permissions/{slug}/approve`          Super Admin
-  POST     `/permissions/{slug}/reject`           Super Admin
+  POST     `/permissions/{slug}/approve`          `iam.permission.manage`
+  POST     `/permissions/{slug}/reject`           `iam.permission.manage`
   POST     `/domains`                             Super Admin, admin modul
-  PATCH    `/domains/{code}/status`               Super Admin
+  PATCH    `/domains/{code}/status`               `iam.permission.manage`
   POST     `/actions`                             Super Admin, admin modul
-  POST     `/modules`                             Super Admin
-  PATCH    `/modules/{code}`                      Super Admin
-  POST     `/actions/{code}/approve`              Super Admin
-  POST     `/actions/{code}/reject`               Super Admin
+  POST     `/modules`                             `iam.permission.manage`
+  PATCH    `/modules/{code}`                      `iam.permission.manage`
+  POST     `/actions/{code}/approve`              `iam.permission.manage`
+  POST     `/actions/{code}/reject`               `iam.permission.manage`
 
 Aturan penting:
 
@@ -972,12 +1057,32 @@ token yang sudah terbit baru berubah setelah login ulang.
 
 ### Divisions
 
-Route division hanya dapat diakses Super Admin.
+Setiap route dijaga slug permission (Super Admin selalu lolos).
 
-  Method   Endpoint       Fungsi
-  -------- -------------- --------------------------
-  GET      `/divisions`   Daftar division global.
-  POST     `/divisions`   Membuat division global.
+  Method   Endpoint                      Slug                  Fungsi
+  -------- ----------------------------- --------------------- ------------------------------
+  GET      `/divisions`                  `iam.division.view`   Daftar division global.
+  POST     `/divisions`                  `iam.division.create` Membuat division global.
+  GET      `/divisions/{id}/permissions` `iam.division.view`   Melihat permission division.
+  PUT      `/divisions/{id}/permissions` `iam.division.assign` Mengganti permission division.
+
+Katalog permission untuk division sama dengan role (`GET /permissions`).
+Non Super Admin tidak boleh mengubah permission division miliknya
+sendiri (dibandingkan lewat kode division pada token) dan hanya boleh
+menambahkan slug yang ia miliki. Perubahan dicatat di audit log dengan
+aksi `DIVISION_PERMISSIONS_UPDATED`. Respons: `division_id` dan
+`permission_codes`.
+
+Contoh mengganti permission division:
+
+``` json
+{
+  "permission_codes": [
+    "iam.user.view",
+    "iam.audit-log.view"
+  ]
+}
+```
 
 Filter daftar division:
 
@@ -1002,20 +1107,22 @@ bawah.
   ------------------------------------------------------------------------------
   Method            Endpoint                 Akses             Fungsi
   ----------------- ------------------------ ----------------- -----------------
-  GET               `/audit-logs`            Role partner      Riwayat audit
-                                             dengan            untuk partner
+  GET               `/audit-logs`            `iam.audit-log.   Riwayat audit
+                                             view` dan         untuk partner
                                              `partner_id`      terkait.
+                                             pada token
 
-  GET               `/platform/audit-logs`   Super Admin       Riwayat audit
-                                                               seluruh platform.
+  GET               `/platform/audit-logs`   `iam.audit-log.   Riwayat audit
+                                             view`             seluruh platform.
   ------------------------------------------------------------------------------
 
 Kedua endpoint mendukung `page` dan `per_page`. Data diurutkan dari
 waktu terbaru (`created_at DESC`) dan ID terbesar lebih dahulu untuk
 timestamp yang sama.
 
-Pada implementasi saat ini, route `/audit-logs` memeriksa role partner,
-scope partner, dan permission `m1.audit.read`.
+Route `/audit-logs` memeriksa slug `iam.audit-log.view`, lalu menyaring
+data berdasarkan `partner_id` pada token. Pemegang slug tanpa
+`partner_id` mendapat 403 di route ini.
 
 ## Format Request dan Response
 
@@ -1182,7 +1289,7 @@ dan logout.
 
 Untuk akun yang dibuat M3 lewat `X-Service-Key`, `user_id` kosong dan
 `actor_name` bernilai `M3 (service)`. Untuk pembuatan akun manual,
-pelaku diambil dari akun Super Admin yang login.
+pelaku diambil dari akun yang login.
 
 Password, JWT, kunci layanan, dan secret tidak boleh dimasukkan ke nilai
 audit.
@@ -1314,7 +1421,13 @@ belum ada.
 9.  **Pencabutan token hanya berlaku di M1.** Modul lain yang memverifikasi
     JWT sendiri tetap menerima token yang sudah di-logout sampai `exp`,
     kecuali memanggil `GET /me`.
-10. **Registry hak akses:** slug M1 (`iam.user.view`, dst.) belum
-    di-seed; seed hanya membuat modul `identify-access` dan domain
-    `iam`. Slug tersebut perlu didaftarkan Super Admin lewat
-    `POST /permission-registry/permissions`.
+10. **Registry hak akses:** 14 slug M1 (lihat bagian Daftar slug `iam`)
+    belum di-seed; seed hanya membuat modul `identify-access` dan
+    domain `iam`. Slug tersebut perlu didaftarkan Super Admin lewat
+    `POST /permission-registry/permissions`. Selama belum terdaftar,
+    hanya Super Admin yang dapat memakai route M1.
+11. **Subset slug pada akun:** `POST /users` dan `PATCH /users/{id}`
+    belum membatasi role yang boleh dipilih pemegang `iam.user.create`
+    atau `iam.user.edit` ke role yang slug-nya dimiliki pelaku.
+12. **Data division dan unit usaha:** rencana sinkronisasi dari M2
+    belum diimplementasikan. Division masih dikelola lewat tabel lokal.

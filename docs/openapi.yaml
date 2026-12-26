@@ -2,7 +2,7 @@ openapi: 3.0.3
 
 info:
   title: Araya Business Hub - API Modul M1
-  version: 1.4.0
+  version: 1.5.0
   description: |
     Dokumentasi REST API Backend Modul 1 (M1) Araya Business Hub.
     M1 menyediakan autentikasi terpusat, profil pengguna, pengelolaan akun,
@@ -15,6 +15,17 @@ info:
     oleh POST /users dan hanya dari M3 untuk membuat akun partner.
     Format respons mengikuti envelope success/data/error.
     Timestamp respons menggunakan ISO 8601 dengan offset WIB (+07:00).
+
+    Otorisasi memakai slug hak akses (domain.entitas.aksi, domain iam), bukan role tetap.
+    Setiap endpoint menyebut slug guard-nya. Slug dipasang ke role atau division lewat
+    PUT /roles/{id}/permissions dan PUT /divisions/{id}/permissions. Super Admin selalu
+    lolos semua guard. Hak akses dibaca ulang dari database pada setiap request ke M1,
+    sehingga perubahan berlaku langsung. Modul lain yang hanya membaca klaim permissions
+    di JWT baru melihat perubahan setelah login ulang.
+
+    Aturan anti eskalasi: pengguna non Super Admin tidak boleh mengubah role atau
+    division miliknya sendiri, dan hanya boleh menambahkan slug yang ia miliki ke role
+    atau division lain. Pelanggaran dijawab 403.
 
 servers:
   - url: https://ppl-m1-be.vercel.app/api/m1/v1
@@ -30,15 +41,15 @@ tags:
   - name: Authentication
     description: login, logout, profil pengguna, dan perubahan kata sandi
   - name: Users
-    description: Pengelolaan akun pengguna oleh Super Admin, serta pembuatan akun partner oleh M3 melalui X-Service-Key
+    description: Pengelolaan akun pengguna oleh pemegang slug iam.user.*, serta pembuatan akun partner oleh M3 melalui X-Service-Key
   - name: Roles
-    description: Pengelolaan role platform dan penetapan permission
+    description: Pengelolaan role platform dan penetapan permission (slug iam.role.*)
   - name: Permissions
-    description: Katalog permission berstatus approved yang bisa dipasang ke role
+    description: Katalog permission berstatus approved yang bisa dipasang ke role atau division (slug iam.permission.view)
   - name: Permission Registry
-    description: Pendaftaran modul, domain, aksi, dan hak akses (slug domain.entitas.aksi) oleh admin modul, serta peninjauan oleh Super Admin
+    description: Pendaftaran modul, domain, aksi, dan hak akses (slug domain.entitas.aksi) oleh pemegang iam.permission.submit, serta peninjauan oleh pemegang iam.permission.manage
   - name: Divisions
-    description: Pengelolaan master division platform
+    description: Daftar division platform dan penetapan permission division (slug iam.division.*)
   - name: Audit Logs
     description: Riwayat aktivitas M1 dengan lingkup platform atau partner
 
@@ -332,8 +343,8 @@ paths:
       tags: [Users]
       summary: Mendapatkan daftar akun
       description: |
-        Endpoint hanya dapat diakses Super Admin pada implementasi saat ini.
-        Super Admin dapat melihat seluruh akun atau memfilter partner_id.
+        Guard: permission iam.user.view (Super Admin selalu lolos).
+        Pemegang slug melihat seluruh akun dan dapat memfilter dengan partner_id.
         Hasil kosong tetap dikembalikan sebagai HTTP 200 dengan data [].
       operationId: listUsers
       security:
@@ -393,7 +404,8 @@ paths:
       description: |
         Endpoint ini menerima dua cara autentikasi, salah satunya cukup.
 
-        1. Bearer JWT Super Admin, untuk pembuatan akun manual lewat antarmuka M1.
+        1. Bearer JWT pemegang permission iam.user.create (Super Admin selalu lolos),
+           untuk pembuatan akun manual lewat antarmuka M1.
         2. Header X-Service-Key milik M3, untuk pembuatan akun partner otomatis
            setelah partner diverifikasi di M3. Panggilan ini bersifat server-to-server
            lewat HTTPS agar nama, email, dan password partner tidak bocor.
@@ -496,8 +508,8 @@ paths:
                       message: Sesi tidak valid atau telah berakhir, silakan login kembali
         '403':
           description: |
-            Pengguna bukan Super Admin, atau pemanggil X-Service-Key mencoba
-            membuat akun dengan role selain partner.
+            Pengguna tidak memiliki permission iam.user.create, atau pemanggil
+            X-Service-Key mencoba membuat akun dengan role selain partner.
           content:
             application/json:
               schema:
@@ -620,7 +632,10 @@ paths:
         Field yang tidak dikirim tidak berubah. division bernilai null atau string kosong
         mengosongkan division akun, sehingga respons berisi division null.
         Role partner hanya dapat ditetapkan bila akun target sudah memiliki partner_id.
-        Endpoint ini hanya menerima Bearer JWT Super Admin, bukan X-Service-Key.
+        Guard: permission iam.user.edit (Super Admin selalu lolos). Endpoint ini hanya
+        menerima Bearer JWT, bukan X-Service-Key.
+        Pengguna non Super Admin tidak boleh mengubah role atau division akunnya sendiri
+        (403).
       operationId: updateUser
       security:
         - BearerAuth: []
@@ -693,6 +708,7 @@ paths:
       tags: [Users]
       summary: Mengaktifkan atau menonaktifkan akun
       description: |
+        Guard: permission iam.user.deactivate (Super Admin selalu lolos).
         Mengubah is_active tanpa menghapus data akun.
         Akun sendiri tidak boleh dinonaktifkan.
         Aktivasi ditolak apabila role atau division akun tidak aktif.
@@ -748,7 +764,7 @@ paths:
       tags: [Roles]
       summary: Mendapatkan daftar role global
       description: |
-        Hanya Super Admin. Endpoint mengembalikan role dengan partner_id NULL.
+        Guard: permission iam.role.view. Endpoint mengembalikan role dengan partner_id NULL.
         Filter yang tersedia adalah is_active.
       operationId: listRoles
       security:
@@ -776,8 +792,9 @@ paths:
       tags: [Roles]
       summary: Membuat role global
       description: |
-        Hanya Super Admin. Role dibuat sebagai role global (partner_id NULL).
-        permission_codes berisi slug hak akses berstatus approved.
+        Guard: permission iam.role.create. Role dibuat sebagai role global (partner_id NULL).
+        permission_codes berisi slug hak akses berstatus approved. Pengguna non Super Admin
+        hanya boleh menyertakan slug yang ia miliki sendiri (403 bila tidak).
         Slug yang belum ada atau masih pending/rejected ditolak 422.
         Kode role sistem tertentu dicadangkan dan tidak dapat dibuat ulang.
       operationId: createRole
@@ -852,6 +869,7 @@ paths:
     get:
       tags: [Roles]
       summary: Melihat permission yang terpasang pada role
+      description: 'Guard: permission iam.role.view.'
       operationId: getRolePermissions
       security:
         - BearerAuth: []
@@ -883,9 +901,13 @@ paths:
       tags: [Roles]
       summary: Mengganti daftar permission pada role
       description: |
+        Guard: permission iam.role.assign.
         Mengganti seluruh daftar permission role dengan permission_codes yang dikirim.
         Array kosong diperbolehkan untuk menghapus seluruh penetapan permission role.
         Setiap kode harus ada pada katalog permission dan tidak boleh duplikat.
+        Pengguna non Super Admin tidak boleh mengubah role miliknya sendiri, dan hanya
+        boleh menambahkan slug yang ia miliki (slug yang sudah terpasang boleh tetap).
+        Pelanggaran dijawab 403.
       operationId: setRolePermissions
       security:
         - BearerAuth: []
@@ -950,8 +972,8 @@ paths:
       tags: [Permissions]
       summary: Melihat katalog permission
       description: |
-        Hanya Super Admin. Mengembalikan hak akses berstatus approved saja (yang boleh dipasang
-        ke role). Untuk mendaftarkan hak akses baru dan melihat semua status, pakai
+        Guard: permission iam.permission.view. Mengembalikan hak akses berstatus approved saja
+        (yang boleh dipasang ke role atau division). Untuk mendaftarkan hak akses baru dan melihat semua status, pakai
         /permission-registry/permissions.
       operationId: listPermissions
       security:
@@ -982,7 +1004,7 @@ paths:
       description: |
         Satu panggilan untuk dropdown dan validasi form: modul, domain, aksi (25 aksi standar
         ditambah aksi kustom), dan indeks slug. Tanpa paginasi.
-        Akses: Super Admin dan admin modul (permission iam.permission.submit).
+        Guard: permission iam.permission.submit (Super Admin dan admin modul).
       operationId: getRegistryReference
       security:
         - BearerAuth: []
@@ -1005,7 +1027,7 @@ paths:
       tags: [Permission Registry]
       summary: Daftar hak akses terdaftar (semua status)
       description: |
-        Super Admin dan admin modul. Admin modul boleh melihat seluruh katalog agar memakai
+        Guard: permission iam.permission.submit. Admin modul boleh melihat seluruh katalog agar memakai
         ulang slug yang sudah ada. Urutan berdasarkan slug A-Z. Parameter kosong diabaikan.
       operationId: listRegistryPermissions
       security:
@@ -1050,6 +1072,7 @@ paths:
       tags: [Permission Registry]
       summary: Mendaftarkan hak akses (satuan atau massal)
       description: |
+        Guard: permission iam.permission.submit.
         Maksimal 100 entri per request. Bersifat atomik: bila satu entri gagal, tidak ada yang
         tersimpan. Field version pada payload diabaikan.
 
@@ -1135,7 +1158,8 @@ paths:
       tags: [Permission Registry]
       summary: Mengubah nama dan deskripsi hak akses
       description: |
-        Super Admin atau admin modul pemilik hak akses. Hanya name dan description yang berubah;
+        Guard: permission iam.permission.submit. Super Admin atau admin modul pemilik hak akses.
+        Hanya name dan description yang berubah;
         slug, domain, modul, dan status tetap. Perubahan dicatat di audit log (PERMISSION_UPDATED).
       operationId: updateRegistryPermission
       security:
@@ -1174,7 +1198,8 @@ paths:
       tags: [Permission Registry]
       summary: Menghapus hak akses
       description: |
-        Super Admin atau admin modul pemilik hak akses. Hak akses yang masih dipakai role atau
+        Guard: permission iam.permission.submit. Super Admin atau admin modul pemilik hak akses.
+        Hak akses yang masih dipakai role atau
         division tidak bisa dihapus (409 PERMISSION_IN_USE). Hak akses rejected dihapus lewat
         endpoint ini agar bisa didaftarkan ulang. Data sebelum dihapus dicatat di audit log
         (PERMISSION_DELETED) beserta IP address.
@@ -1202,7 +1227,7 @@ paths:
       tags: [Permission Registry]
       summary: Menyetujui hak akses yang menunggu
       description: |
-        Hanya Super Admin. Hak akses harus berstatus pending. Bila memakai aksi kustom,
+        Guard: permission iam.permission.manage. Hak akses harus berstatus pending. Bila memakai aksi kustom,
         aksinya harus sudah approved (409 ACTION_NOT_APPROVED). Slug memuat titik dan dikirim
         apa adanya di path.
       operationId: approvePermission
@@ -1228,7 +1253,7 @@ paths:
     post:
       tags: [Permission Registry]
       summary: Menolak hak akses yang menunggu
-      description: Hanya Super Admin. Hak akses harus berstatus pending.
+      description: 'Guard: permission iam.permission.manage. Hak akses harus berstatus pending.'
       operationId: rejectPermission
       security:
         - BearerAuth: []
@@ -1253,7 +1278,8 @@ paths:
       tags: [Permission Registry]
       summary: Mengusulkan aksi kustom
       description: |
-        Super Admin (modul apa pun) atau admin modul (modulnya sendiri). Aksi baru berstatus
+        Guard: permission iam.permission.submit. Super Admin (modul apa pun) atau admin modul
+        (modulnya sendiri). Aksi baru berstatus
         pending sampai Super Admin menyetujui. Aksi yang sudah rejected boleh diajukan ulang:
         statusnya kembali pending dan deskripsinya diganti. Aksi pending atau approved ditolak 422.
         Ditolak 422 juga bila kode berupa sinonim, aksi standar, atau format salah.
@@ -1293,7 +1319,7 @@ paths:
       tags: [Permission Registry]
       summary: Menyetujui aksi kustom
       description: |
-        Hanya Super Admin. Aksi harus berstatus pending. Menyetujui aksi tidak ikut menyetujui
+        Guard: permission iam.permission.manage. Aksi harus berstatus pending. Menyetujui aksi tidak ikut menyetujui
         hak akses yang memakainya; hak akses ditinjau satu per satu.
       operationId: approveAction
       security:
@@ -1319,7 +1345,7 @@ paths:
       tags: [Permission Registry]
       summary: Menolak aksi kustom
       description: |
-        Hanya Super Admin. Hak akses pending yang memakai aksi ini ikut berstatus rejected
+        Guard: permission iam.permission.manage. Hak akses pending yang memakai aksi ini ikut berstatus rejected
         (dalam satu transaksi). Aksi yang ditolak bisa diajukan ulang lewat
         POST /permission-registry/actions, dan hak akses rejected harus dihapus lalu didaftarkan ulang.
       operationId: rejectAction
@@ -1346,7 +1372,8 @@ paths:
       tags: [Permission Registry]
       summary: Mendaftarkan domain bisnis
       description: |
-        Super Admin (modul apa pun) atau admin modul (modulnya sendiri). Domain langsung aktif.
+        Guard: permission iam.permission.submit. Super Admin (modul apa pun) atau admin modul
+        (modulnya sendiri). Domain langsung aktif.
         Satu modul hanya boleh punya satu domain. Ditolak bila berupa kode modul (m3), nama
         layanan (-service, -api, dst.), atau alias (auth, tenant, finance, catalog).
       operationId: createRegistryDomain
@@ -1386,7 +1413,7 @@ paths:
       tags: [Permission Registry]
       summary: Menangguhkan atau mengaktifkan domain
       description: |
-        Hanya Super Admin. Domain suspended tidak bisa dipakai mendaftarkan hak akses baru.
+        Guard: permission iam.permission.manage. Domain suspended tidak bisa dipakai mendaftarkan hak akses baru.
         Hak akses yang sudah ada tidak berubah: tetap approved dan tetap ada di JWT.
         Perubahan dicatat di audit log (PERMISSION_DOMAIN_STATUS_CHANGED).
       operationId: setRegistryDomainStatus
@@ -1423,7 +1450,7 @@ paths:
       tags: [Permission Registry]
       summary: Menambah modul pengaju
       description: |
-        Hanya Super Admin. admin_user_id boleh null. Akun harus aktif, bukan Super Admin, dan
+        Guard: permission iam.permission.manage. admin_user_id boleh null. Akun harus aktif, bukan Super Admin, dan
         belum menjadi admin modul lain. Akses admin modul berlaku setelah akun tersebut
         mengirim request berikutnya (sesi dibaca ulang setiap request).
       operationId: createRegistryModule
@@ -1462,7 +1489,7 @@ paths:
       tags: [Permission Registry]
       summary: Mengubah nama atau admin modul
       description: |
-        Hanya Super Admin. Kode modul tidak bisa diubah (diambil dari path, field code di body
+        Guard: permission iam.permission.manage. Kode modul tidak bisa diubah (diambil dari path, field code di body
         diabaikan). admin_user_id null berarti mencabut admin.
       operationId: updateRegistryModule
       security:
@@ -1507,7 +1534,7 @@ paths:
       tags: [Divisions]
       summary: Mendapatkan daftar division global
       description: |
-        Hanya Super Admin. Endpoint mengembalikan division dengan partner_id NULL.
+        Guard: permission iam.division.view. Endpoint mengembalikan division dengan partner_id NULL.
         Filter yang tersedia adalah is_active.
       operationId: listDivisions
       security:
@@ -1535,7 +1562,7 @@ paths:
       tags: [Divisions]
       summary: Membuat division global
       description: |
-        Hanya Super Admin. Division baru dibuat sebagai data global (partner_id NULL).
+        Guard: permission iam.division.create. Division baru dibuat sebagai data global (partner_id NULL).
         Kode harus menggunakan huruf kecil, angka, tanda hubung, atau garis bawah.
       operationId: createDivision
       security:
@@ -1578,14 +1605,110 @@ paths:
         '500':
           $ref: '#/components/responses/InternalError'
 
+  /divisions/{id}/permissions:
+    parameters:
+      - $ref: '#/components/parameters/IdPath'
+    get:
+      tags: [Divisions]
+      summary: Melihat permission yang terpasang pada division
+      description: 'Guard: permission iam.division.view.'
+      operationId: getDivisionPermissions
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Daftar kode permission pada division
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DivisionPermissionsSuccess'
+              example:
+                success: true
+                data:
+                  division_id: 3
+                  permission_codes:
+                    - iam.user.view
+                    - iam.audit-log.view
+        '400':
+          $ref: '#/components/responses/InvalidParameter'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/DivisionNotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    put:
+      tags: [Divisions]
+      summary: Mengganti daftar permission pada division
+      description: |
+        Guard: permission iam.division.assign.
+        Mengganti seluruh daftar permission division dengan permission_codes yang dikirim.
+        Katalog yang dipakai sama dengan role (GET /permissions, status approved).
+        Array kosong diperbolehkan. Kode tidak boleh duplikat.
+        Pengguna non Super Admin tidak boleh mengubah permission division miliknya sendiri
+        (dibandingkan lewat kode division pada JWT), dan hanya boleh menambahkan slug yang
+        ia miliki. Pelanggaran dijawab 403.
+        Perubahan dicatat di audit log dengan aksi DIVISION_PERMISSIONS_UPDATED.
+      operationId: setDivisionPermissions
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SetDivisionPermissionsRequest'
+            examples:
+              assign:
+                value:
+                  permission_codes:
+                    - iam.user.view
+                    - iam.audit-log.view
+              clear:
+                value:
+                  permission_codes: []
+      responses:
+        '200':
+          description: Penetapan permission division berhasil diperbarui
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DivisionPermissionsSuccess'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/DivisionNotFound'
+        '422':
+          description: Kode permission tidak valid, tidak terdaftar, atau duplikat
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationErrorResponse'
+              example:
+                success: false
+                error:
+                  code: VALIDATION_ERROR
+                  message: Data yang dikirim tidak valid
+                  fields:
+                    permission_codes: Permission tidak terdaftar atau belum disetujui
+        '500':
+          $ref: '#/components/responses/InternalError'
+
   /audit-logs:
     get:
       tags: [Audit Logs]
       summary: Melihat audit log dalam lingkup partner
       description: |
-        Endpoint ditujukan untuk pengguna dengan role partner dan partner_id pada JWT.
-        Data dibatasi ke partner_id milik token. Pengguna tanpa partner_id ditolak.
-        Route memeriksa role partner dan permission m1.audit.read.
+        Guard: permission iam.audit-log.view (Super Admin selalu lolos).
+        Data dibatasi ke partner_id milik token. Pemegang slug tanpa partner_id pada JWT
+        (misalnya admin modul) tetap mendapat 403 di endpoint ini, gunakan
+        /platform/audit-logs untuk log lintas partner.
       operationId: listPartnerAuditLogs
       security:
         - BearerAuth: []
@@ -1612,7 +1735,9 @@ paths:
     get:
       tags: [Audit Logs]
       summary: Melihat audit log seluruh platform
-      description: Hanya Super Admin. Data dikembalikan lintas partner dan diurutkan dari waktu terbaru.
+      description: |
+        Guard: permission iam.audit-log.view (Super Admin selalu lolos).
+        Data dikembalikan lintas partner dan diurutkan dari waktu terbaru.
       operationId: listPlatformAuditLogs
       security:
         - BearerAuth: []
@@ -2104,6 +2229,35 @@ components:
                 type: string
 
     SetRolePermissionsRequest:
+      type: object
+      required: [permission_codes]
+      properties:
+        permission_codes:
+          type: array
+          uniqueItems: true
+          items:
+            type: string
+
+    DivisionPermissionsSuccess:
+      type: object
+      required: [success, data]
+      properties:
+        success:
+          type: boolean
+          example: true
+        data:
+          type: object
+          required: [division_id, permission_codes]
+          properties:
+            division_id:
+              type: integer
+              format: int32
+            permission_codes:
+              type: array
+              items:
+                type: string
+
+    SetDivisionPermissionsRequest:
       type: object
       required: [permission_codes]
       properties:
@@ -2768,6 +2922,18 @@ components:
             error:
               code: NOT_FOUND
               message: Peran tidak ditemukan
+
+    DivisionNotFound:
+      description: Division tidak ditemukan
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            success: false
+            error:
+              code: NOT_FOUND
+              message: Divisi tidak ditemukan
 
     UserStatusConflict:
       description: Perubahan status bertentangan dengan status atau aturan akun saat ini
