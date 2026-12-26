@@ -17,25 +17,25 @@ func Mount(
 ) {
 	handler := &Handler{uc: uc}
 	authn := middleware.AuthenticateCurrent(tokens, store)
-	superOnly := middleware.RequireSuperAdmin()
-	mountCreate(rg, handler, authn, superOnly, serviceKey)
-	mountManage(rg, handler, authn, superOnly)
+	mountCreate(rg, handler, authn, serviceKey)
+	mountManage(rg, handler, authn)
 }
 
-func mountCreate(rg *gin.RouterGroup, h *Handler, authn, superOnly gin.HandlerFunc, key string) {
+func mountCreate(rg *gin.RouterGroup, h *Handler, authn gin.HandlerFunc, key string) {
 	rg.POST("/users",
 		middleware.ServiceKey(middleware.CallerM3, key),
 		middleware.UnlessService(authn),
-		middleware.UnlessService(superOnly),
+		middleware.UnlessService(middleware.RequirePermission("iam.user.create")),
 		h.CreateUser,
 	)
 }
 
-func mountManage(rg *gin.RouterGroup, h *Handler, authn, superOnly gin.HandlerFunc) {
-	users := rg.Group("/users", authn, superOnly)
-	users.GET("", h.ListUsers)
-	users.GET("/:id", h.GetUser)
-	users.PATCH("/:id", h.UpdateUser)
-	users.PATCH("/:id/status", h.SetUserStatus)
-	users.DELETE("/:id", h.DeactivateUser)
+func mountManage(rg *gin.RouterGroup, h *Handler, authn gin.HandlerFunc) {
+	perm := middleware.RequirePermission
+	users := rg.Group("/users", authn)
+	users.GET("", perm("iam.user.view"), h.ListUsers)
+	users.GET("/:id", perm("iam.user.view"), h.GetUser)
+	users.PATCH("/:id", perm("iam.user.edit"), h.UpdateUser)
+	users.PATCH("/:id/status", perm("iam.user.deactivate"), h.SetUserStatus)
+	users.DELETE("/:id", perm("iam.user.deactivate"), h.DeactivateUser)
 }

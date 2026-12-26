@@ -36,9 +36,7 @@ func (h *Handler) Create(c *gin.Context) {
 	}
 	role, err := h.uc.Create(c.Request.Context(), role_usecase.CreateInput{
 		Code: req.Code, Name: req.Name, Description: req.Description,
-		PermissionCodes: req.PermissionCodes,
-		ActorID:         middleware.GetClaims(c).UserID,
-		IP:              c.ClientIP(),
+		PermissionCodes: req.PermissionCodes, Actor: actorOf(c),
 	})
 	if err != nil {
 		h.writeError(c, err)
@@ -83,6 +81,9 @@ func (h *Handler) writeError(c *gin.Context, err error) {
 		errors.Is(err, role_usecase.ErrDuplicatePermission),
 		errors.Is(err, role_usecase.ErrInvalidPermissionCode):
 		h.writePermissionError(c, err)
+	case errors.Is(err, role_usecase.ErrGrantNotOwned),
+		errors.Is(err, role_usecase.ErrOwnRole):
+		httpserver.Fail(c, http.StatusForbidden, httpserver.CodeForbidden, err.Error())
 	default:
 		slog.Error("operasi peran gagal", "error", err)
 		httpserver.Fail(c, http.StatusInternalServerError, httpserver.CodeInternal, "Terjadi kesalahan pada server")
@@ -128,6 +129,14 @@ func (h *Handler) GetRolePermissions(c *gin.Context) {
 	httpserver.Success(c, http.StatusOK, toRolePermissionsResponse(id, codes))
 }
 
+func actorOf(c *gin.Context) role_usecase.Actor {
+	claims := middleware.GetClaims(c)
+	return role_usecase.Actor{
+		ID: claims.UserID, IP: c.ClientIP(), Role: claims.Role,
+		Permissions: claims.Permissions, IsSuper: claims.IsSuperAdmin,
+	}
+}
+
 func (h *Handler) SetRolePermissions(c *gin.Context) {
 	id, ok := httpserver.ParamInt32(c, "id")
 	if !ok {
@@ -137,13 +146,7 @@ func (h *Handler) SetRolePermissions(c *gin.Context) {
 	if !ok {
 		return
 	}
-	if err := h.uc.SetRolePermissions(
-		c.Request.Context(),
-		id,
-		codes,
-		middleware.GetClaims(c).UserID,
-		c.ClientIP(),
-	); err != nil {
+	if err := h.uc.SetRolePermissions(c.Request.Context(), id, codes, actorOf(c)); err != nil {
 		h.writeError(c, err)
 		return
 	}

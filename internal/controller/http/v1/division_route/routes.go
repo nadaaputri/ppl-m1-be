@@ -15,10 +15,10 @@ func Mount(
 	store middleware.SessionStore,
 ) {
 	handler := &Handler{uc: uc}
-	divisions := rg.Group("/divisions",
-		middleware.AuthenticateCurrent(tokens, store),
-		middleware.RequireSuperAdmin(),
-	)
-	divisions.GET("", handler.List)
-	divisions.POST("", handler.Create)
+	view := middleware.RequirePermission("iam.division.view")
+	divisions := rg.Group("/divisions", middleware.AuthenticateCurrent(tokens, store))
+	divisions.GET("", view, handler.List)
+	divisions.POST("", middleware.RequirePermission("iam.division.create"), handler.Create)
+	divisions.GET("/:id/permissions", view, handler.GetPermissions)
+	divisions.PUT("/:id/permissions", middleware.RequirePermission("iam.division.assign"), handler.SetPermissions)
 }

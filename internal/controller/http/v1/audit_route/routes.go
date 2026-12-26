@@ -15,16 +15,10 @@ func Mount(
 	store middleware.SessionStore,
 ) {
 	handler := &Handler{uc: uc}
-	auth := middleware.AuthenticateCurrent(tokens, store)
-
-	rg.GET("/audit-logs", auth,
-		middleware.RequireRole(middleware.RolePartner),
-		middleware.RequirePermission("m1.audit.read"),
-		handler.ListPartner,
+	logs := rg.Group("",
+		middleware.AuthenticateCurrent(tokens, store),
+		middleware.RequirePermission("iam.audit-log.view"),
 	)
-
-	rg.GET("/platform/audit-logs", auth,
-		middleware.RequireSuperAdmin(),
-		handler.ListPlatform,
-	)
+	logs.GET("/audit-logs", handler.ListPartner)
+	logs.GET("/platform/audit-logs", handler.ListPlatform)
 }

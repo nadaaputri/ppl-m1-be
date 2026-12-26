@@ -10,6 +10,8 @@ import (
 	"ppl-m1-be/internal/usecase/utils"
 )
 
+var ErrOwnAccess = errors.New("tidak boleh mengubah peran atau divisi akun sendiri")
+
 func (u *Usecase) UpdateAccount(ctx context.Context, in UpdateAccountInput) (Account, error) {
 	if err := validateUpdateInput(in); err != nil {
 		return Account{}, err
@@ -34,6 +36,14 @@ func validateUpdateInput(in UpdateAccountInput) error {
 		return &ValidationError{Fields: map[string]string{
 			"body": "Minimal satu field harus diisi",
 		}}
+	}
+	return checkSelfChange(in)
+}
+
+func checkSelfChange(in UpdateAccountInput) error {
+	changesAccess := in.Role != nil || in.Division != nil || in.ClearDivision
+	if changesAccess && in.TargetID == in.ActorID && !in.ActorIsSuper {
+		return ErrOwnAccess
 	}
 	return nil
 }

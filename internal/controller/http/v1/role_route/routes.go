@@ -8,25 +8,14 @@ import (
 	"ppl-m1-be/middleware"
 )
 
-func Mount(
-	rg *gin.RouterGroup,
-	uc *role_usecase.Usecase,
-	tokens *utils.TokenMaker,
-	store middleware.SessionStore,
-) {
-	handler := &Handler{uc: uc}
-	roles := rg.Group("/roles",
-		middleware.AuthenticateCurrent(tokens, store),
-		middleware.RequireSuperAdmin(),
-	)
-	roles.GET("", handler.List)
-	roles.POST("", handler.Create)
-	roles.GET("/:id/permissions", handler.GetRolePermissions)
-	roles.PUT("/:id/permissions", handler.SetRolePermissions)
-
-	permissions := rg.Group("/permissions",
-		middleware.AuthenticateCurrent(tokens, store),
-		middleware.RequireSuperAdmin(),
-	)
-	permissions.GET("", handler.ListPermissions)
+func Mount(rg *gin.RouterGroup, uc *role_usecase.Usecase, tokens *utils.TokenMaker, store middleware.SessionStore) {
+	h := &Handler{uc: uc}
+	authn := middleware.AuthenticateCurrent(tokens, store)
+	view := middleware.RequirePermission("iam.role.view")
+	roles := rg.Group("/roles", authn)
+	roles.GET("", view, h.List)
+	roles.POST("", middleware.RequirePermission("iam.role.create"), h.Create)
+	roles.GET("/:id/permissions", view, h.GetRolePermissions)
+	roles.PUT("/:id/permissions", middleware.RequirePermission("iam.role.assign"), h.SetRolePermissions)
+	rg.GET("/permissions", authn, middleware.RequirePermission("iam.permission.view"), h.ListPermissions)
 }
