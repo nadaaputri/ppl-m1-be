@@ -87,6 +87,7 @@ model User {
 
   reviewedActions     PermissionAction[] @relation("ActionReviewer")
   reviewedPermissions Permission[]       @relation("PermissionReviewer")
+  ssoHandoffCodes     SsoHandoffCode[]
 
   @@index([partnerId])
   @@index([adminModuleCode])
@@ -97,13 +98,16 @@ model User {
 model PermissionModule {
   code      String   @id @db.VarChar(30)
   name      String   @db.VarChar(100)
+  // Alamat aplikasi modul, tanpa garis miring di akhir. NULL = modul belum bisa dibuka dari M1.
+  appUrl    String?  @map("app_url") @db.VarChar(255)
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  admins      User[]             @relation("ModuleAdmin")
-  domain      PermissionDomain?
-  actions     PermissionAction[]
-  permissions Permission[]
+  admins          User[]             @relation("ModuleAdmin")
+  domain          PermissionDomain?
+  actions         PermissionAction[]
+  permissions     Permission[]
+  ssoHandoffCodes SsoHandoffCode[]
 
   @@map("permission_modules")
 }
@@ -224,4 +228,20 @@ model RevokedToken {
 
   @@index([expiresAt])
   @@map("revoked_tokens")
+}
+
+// Kode serah-terima login (Pengalih Modul). Hanya hash SHA-256 (hex) yang disimpan, kode aslinya tidak.
+model SsoHandoffCode {
+  codeHash   String    @id @map("code_hash") @db.VarChar(64)
+  userId     Int       @map("user_id")
+  moduleCode String    @map("module_code") @db.VarChar(30)
+  expiresAt  DateTime  @map("expires_at") @db.Timestamptz(3)
+  usedAt     DateTime? @map("used_at") @db.Timestamptz(3)
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user   User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  module PermissionModule @relation(fields: [moduleCode], references: [code], onDelete: Cascade)
+
+  @@index([expiresAt])
+  @@map("sso_handoff_codes")
 }
