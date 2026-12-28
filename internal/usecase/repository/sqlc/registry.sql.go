@@ -279,7 +279,7 @@ func (q *Queries) GetDomain(ctx context.Context, code string) (PermissionDomain,
 }
 
 const getModule = `-- name: GetModule :one
-SELECT code, name, created_at, updated_at FROM permission_modules WHERE code = $1::varchar(30)
+SELECT code, name, created_at, updated_at, app_url FROM permission_modules WHERE code = $1::varchar(30)
 `
 
 func (q *Queries) GetModule(ctx context.Context, code string) (PermissionModule, error) {
@@ -290,6 +290,7 @@ func (q *Queries) GetModule(ctx context.Context, code string) (PermissionModule,
 		&i.Name,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.AppUrl,
 	)
 	return i, err
 }
