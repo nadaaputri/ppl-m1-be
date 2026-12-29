@@ -2,7 +2,7 @@
 SELECT * FROM permission_modules WHERE code = sqlc.arg(code)::varchar(30);
 
 -- name: ListModules :many
-SELECT m.code, m.name, m.created_at,
+SELECT m.code, m.name, m.created_at, m.app_url,
   COALESCE((SELECT u.id FROM users u WHERE u.admin_module_code = m.code
             ORDER BY u.id LIMIT 1), 0)::int AS admin_user_id,
   COALESCE((SELECT u.name FROM users u WHERE u.admin_module_code = m.code
@@ -13,11 +13,15 @@ FROM permission_modules m
 ORDER BY m.code;
 
 -- name: CreateModule :exec
-INSERT INTO permission_modules (code, name)
-VALUES (sqlc.arg(code)::varchar(30), sqlc.arg(name)::varchar(100));
+INSERT INTO permission_modules (code, name, app_url)
+VALUES (sqlc.arg(code)::varchar(30), sqlc.arg(name)::varchar(100),
+        sqlc.narg(app_url)::varchar(255));
 
--- name: UpdateModuleName :exec
-UPDATE permission_modules SET name = sqlc.arg(name)::varchar(100), updated_at = NOW()
+-- name: UpdateModule :exec
+UPDATE permission_modules
+SET name = sqlc.arg(name)::varchar(100),
+    app_url = sqlc.narg(app_url)::varchar(255),
+    updated_at = NOW()
 WHERE code = sqlc.arg(code)::varchar(30);
 
 -- name: ClearModuleAdmins :exec

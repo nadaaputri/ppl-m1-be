@@ -8,7 +8,8 @@ import (
 
 func toModule(r sqlc.ListModulesRow) moduleResponse {
 	out := moduleResponse{Code: r.Code, Name: r.Name, DomainCount: r.DomainCount,
-		PermissionCount: r.PermissionCount, CreatedAt: r.CreatedAt.In(utils.WIB)}
+		PermissionCount: r.PermissionCount, CreatedAt: r.CreatedAt.In(utils.WIB),
+		AppURL: utils.StringPtr(r.AppUrl)}
 	if r.AdminUserID > 0 {
 		out.AdminUserID, out.AdminName = &r.AdminUserID, &r.AdminName
 	}
