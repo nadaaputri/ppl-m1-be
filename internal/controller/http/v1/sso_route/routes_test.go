@@ -19,6 +19,14 @@ import (
 
 type sessionStub struct{}
 
+type storeStub struct {
+	rows      []sqlc.ListAccessibleModulesRow
+	err       error
+	gotUser   int32
+	created   []sqlc.CreateHandoffCodeParams
+	createErr error
+}
+
 func (sessionStub) GetUserSession(context.Context, int32) (sqlc.GetUserSessionRow, error) {
 	return sqlc.GetUserSessionRow{
 		ID: 7, IsActive: true, RoleActive: true, DivisionActive: true,
@@ -34,10 +42,9 @@ func (sessionStub) IsTokenRevoked(context.Context, string) (bool, error) {
 	return false, nil
 }
 
-type storeStub struct {
-	rows    []sqlc.ListAccessibleModulesRow
-	err     error
-	gotUser int32
+func (s *storeStub) CreateHandoffCode(_ context.Context, p sqlc.CreateHandoffCodeParams) error {
+	s.created = append(s.created, p)
+	return s.createErr
 }
 
 func (s *storeStub) ListAccessibleModules(_ context.Context, id int32) ([]sqlc.ListAccessibleModulesRow, error) {

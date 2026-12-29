@@ -26,6 +26,7 @@ const (
 	CodeUserReferenceInactive = "USER_REFERENCE_INACTIVE"
 	CodeOldPasswordInvalid    = "OLD_PASSWORD_INVALID"
 	CodeDatabaseUnavailable   = "DATABASE_UNAVAILABLE"
+	CodeModuleNotAllowed      = "MODULE_NOT_ALLOWED"
 )
 
 func Success(c *gin.Context, status int, data any) {

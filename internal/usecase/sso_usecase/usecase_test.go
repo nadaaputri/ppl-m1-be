@@ -9,9 +9,16 @@ import (
 )
 
 type storeStub struct {
-	rows    []sqlc.ListAccessibleModulesRow
-	err     error
-	gotUser int32
+	rows      []sqlc.ListAccessibleModulesRow
+	err       error
+	gotUser   int32
+	created   []sqlc.CreateHandoffCodeParams
+	createErr error
+}
+
+func (s *storeStub) CreateHandoffCode(_ context.Context, p sqlc.CreateHandoffCodeParams) error {
+	s.created = append(s.created, p)
+	return s.createErr
 }
 
 func (s *storeStub) ListAccessibleModules(_ context.Context, id int32) ([]sqlc.ListAccessibleModulesRow, error) {

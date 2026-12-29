@@ -18,4 +18,5 @@ func Mount(
 	protected := middleware.AuthenticateCurrent(tokens, store)
 
 	rg.GET("/me/modules", protected, handler.MyModules)
+	rg.POST("/auth/handoff", protected, handler.Handoff)
 }
