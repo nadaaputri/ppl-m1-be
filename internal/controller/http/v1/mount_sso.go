@@ -9,7 +9,7 @@ import (
 	"ppl-m1-be/internal/usecase/utils"
 )
 
-func mountSSO(api *gin.RouterGroup, store *sqlc.Queries, tokens *utils.TokenMaker) {
-	uc := sso_usecase.New(store)
+func mountSSO(api *gin.RouterGroup, store *sqlc.Queries, tokens *utils.TokenMaker, issuer sso_usecase.TokenIssuer) {
+	uc := sso_usecase.New(store).WithIssuer(issuer)
 	sso_route.Mount(api, uc, tokens, store)
 }

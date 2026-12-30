@@ -19,4 +19,5 @@ func Mount(
 
 	rg.GET("/me/modules", protected, handler.MyModules)
 	rg.POST("/auth/handoff", protected, handler.Handoff)
+	rg.POST("/auth/exchange", handler.Exchange)
 }

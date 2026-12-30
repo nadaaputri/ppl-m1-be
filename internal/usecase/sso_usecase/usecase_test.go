@@ -14,6 +14,9 @@ type storeStub struct {
 	gotUser   int32
 	created   []sqlc.CreateHandoffCodeParams
 	createErr error
+	consumeEmail string
+	consumeErr   error
+	consumed     []sqlc.ConsumeHandoffCodeParams
 }
 
 func (s *storeStub) CreateHandoffCode(_ context.Context, p sqlc.CreateHandoffCodeParams) error {
@@ -24,6 +27,11 @@ func (s *storeStub) CreateHandoffCode(_ context.Context, p sqlc.CreateHandoffCod
 func (s *storeStub) ListAccessibleModules(_ context.Context, id int32) ([]sqlc.ListAccessibleModulesRow, error) {
 	s.gotUser = id
 	return s.rows, s.err
+}
+
+func (s *storeStub) ConsumeHandoffCode(_ context.Context, p sqlc.ConsumeHandoffCodeParams) (string, error) {
+	s.consumed = append(s.consumed, p)
+	return s.consumeEmail, s.consumeErr
 }
 
 func TestListModulesPassesUserAndRows(t *testing.T) {

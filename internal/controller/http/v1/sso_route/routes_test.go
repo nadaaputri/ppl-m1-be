@@ -25,6 +25,9 @@ type storeStub struct {
 	gotUser   int32
 	created   []sqlc.CreateHandoffCodeParams
 	createErr error
+	consumeEmail string
+	consumeErr   error
+	consumed     []sqlc.ConsumeHandoffCodeParams
 }
 
 func (sessionStub) GetUserSession(context.Context, int32) (sqlc.GetUserSessionRow, error) {
@@ -69,6 +72,11 @@ func call(t *testing.T, store *storeStub, withToken bool) *httptest.ResponseReco
 	res := httptest.NewRecorder()
 	router.ServeHTTP(res, req)
 	return res
+}
+
+func (s *storeStub) ConsumeHandoffCode(_ context.Context, p sqlc.ConsumeHandoffCodeParams) (string, error) {
+	s.consumed = append(s.consumed, p)
+	return s.consumeEmail, s.consumeErr
 }
 
 func TestMyModulesNeedsToken(t *testing.T) {

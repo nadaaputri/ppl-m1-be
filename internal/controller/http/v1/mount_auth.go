@@ -15,7 +15,8 @@ func mountAuth(
 	store *sqlc.Queries,
 	tokens *utils.TokenMaker,
 	audit audit_usecase.Logger,
-) {
+) *auth_usecase.Usecase {
 	uc := auth_usecase.New(store, tokens, audit)
 	auth_route.Mount(api, uc, tokens, store)
+	return uc
 }

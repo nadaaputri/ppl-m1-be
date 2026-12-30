@@ -52,3 +52,29 @@ func writeHandoffError(c *gin.Context, err error) {
 	slog.Error("serah-terima modul gagal", "error", err)
 	httpserver.Fail(c, http.StatusInternalServerError, httpserver.CodeInternal, "Terjadi kesalahan pada server")
 }
+
+func (h *Handler) Exchange(c *gin.Context) {
+	var req exchangeRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		httpserver.BindError(c, err)
+		return
+	}
+	in := sso_usecase.ExchangeInput{Code: req.Code, Module: req.Module, IP: c.ClientIP()}
+	result, err := h.uc.Exchange(c.Request.Context(), in)
+	if err != nil {
+		writeExchangeError(c, err)
+		return
+	}
+	c.Header("Cache-Control", "no-store")
+	httpserver.Success(c, http.StatusOK, toExchange(result))
+}
+
+func writeExchangeError(c *gin.Context, err error) {
+	if errors.Is(err, sso_usecase.ErrInvalidHandoffCode) {
+		httpserver.Fail(c, http.StatusUnauthorized, httpserver.CodeInvalidHandoffCode,
+			"Kode serah-terima tidak valid atau sudah kedaluwarsa")
+		return
+	}
+	slog.Error("penukaran kode serah-terima gagal", "error", err)
+	httpserver.Fail(c, http.StatusInternalServerError, httpserver.CodeInternal, "Terjadi kesalahan pada server")
+}
