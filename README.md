@@ -104,6 +104,13 @@ bahwa seluruh acceptance criteria telah selesai.
                           untuk membuat akun partner   Penerimaan event
                           (role `partner`, `partner_id` status partner belum
                           wajib, tanpa division)       tersedia.
+
+  Pengalih modul          `GET /me/modules`,           Menunggu M2: sinkron
+                          `POST /auth/handoff`, dan    division dan unit usaha.
+                          `POST /auth/exchange`        `app_url` modul diisi
+                          (kode sekali pakai 60        Super Admin di registry.
+                          detik), `app_url` modul      Belum ada batas laju
+                          registry                     pada exchange.
   ----------------------------------------------------------------------------
 
 ## Teknologi
@@ -146,6 +153,8 @@ bahwa seluruh acceptance criteria telah selesai.
 │   │           ├── role_route/
 │   │           ├── division_route/
 │   │           ├── audit_route/
+│   │           ├── registry_route/
+│   │           ├── sso_route/
 │   │           ├── router.go
 │   │           └── mount_*.go
 │   └── usecase/
@@ -154,6 +163,8 @@ bahwa seluruh acceptance criteria telah selesai.
 │       ├── role_usecase/
 │       ├── division_usecase/
 │       ├── audit_usecase/
+│       ├── registry_usecase/
+│       ├── sso_usecase/
 │       ├── repository/
 │       │   ├── queries/
 │       │   └── sqlc/
@@ -375,6 +386,9 @@ Catatan konfigurasi:
     `openssl rand -hex 32`, lalu bagikan lewat pengelola server bersama.
     Kunci dibaca saat aplikasi dimulai, jadi penggantian kunci perlu
     restart.
+-   Pengalih modul memanggil `POST /auth/exchange` dari browser aplikasi
+    modul lain, jadi origin setiap aplikasi modul harus ada di
+    `CORS_ALLOWED_ORIGINS`. Jangan biarkan `*` di production.
 -   Untuk production, gunakan secret yang acak dan kuat, batasi CORS ke
     origin resmi, dan atur SSL database serta trusted proxy sesuai
     infrastruktur.
@@ -610,6 +624,13 @@ Middleware yang tersedia pada source code:
   `/audit-logs`                       `iam.audit-log.view`
 
   `/platform/audit-logs`              `iam.audit-log.view`
+
+  `GET /me/modules`,                  JWT valid saja (tanpa slug,
+  `POST /auth/handoff`                seperti `GET /me`). Akses modul
+                                      diperiksa di usecase.
+
+  `POST /auth/exchange`               Publik. Dijaga oleh kode
+                                      serah-terima sekali pakai.
   -----------------------------------------------------------------------
 
 Seluruh route di atas juga memerlukan JWT valid yang belum dicabut,
@@ -743,6 +764,81 @@ Base path seluruh resource M1:
   POST              `/auth/change-password`   Bearer            Mengubah kata
                                                                 sandi sendiri.
   -------------------------------------------------------------------------------
+
+### Pengalih modul
+
+Pengguna yang sudah login di M1 dapat membuka aplikasi modul lain tanpa
+login ulang. Token tidak pernah dikirim lewat URL. Yang lewat URL hanya
+kode acak sekali pakai.
+
+``` text
+Frontend M1 --GET /me/modules-----------> daftar {code, name, app_url}
+Frontend M1 --POST /auth/handoff {module} -> {code, expires_in, redirect_url}
+Browser     --> {app_url}/sso/callback?code=...
+Aplikasi modul --POST /auth/exchange {code, module} --> token (seperti login)
+```
+
+| Method | Endpoint | Akses | Fungsi |
+|--------|----------|-------|--------|
+| GET | `/me/modules` | JWT valid | Daftar modul yang boleh dibuka akun ini. |
+| POST | `/auth/handoff` | JWT valid | Membuat kode serah-terima untuk satu modul. |
+| POST | `/auth/exchange` | Publik | Menukar kode dengan token. Dipanggil aplikasi modul tujuan. |
+
+**Aturan modul yang boleh dibuka.** Modul harus punya `app_url`, dan akun
+harus Super Admin, admin modul itu, atau memegang minimal satu
+permission `approved` milik modul itu lewat role atau division. Daftar
+kosong dikirim sebagai `[]`. Pemeriksaan yang sama diulang di server saat
+`handoff`. Modul yang tidak ada, tanpa `app_url`, atau bukan hak akun
+dijawab 403 `MODULE_NOT_ALLOWED`.
+
+**Kode serah-terima.** 32 byte acak dari `crypto/rand` (43 karakter
+base64url). Database hanya menyimpan hash SHA-256, kode berlaku 60 detik,
+hanya bisa ditukar sekali (ditandai terpakai dalam satu perintah SQL
+atomik), dan terikat pada modul tujuan. Respons `handoff` dan `exchange`
+memakai `Cache-Control: no-store`. Pembuatan kode dicatat di audit log
+sebagai `SSO_HANDOFF`, dan penukarannya sebagai `LOGIN_SUCCESS`.
+
+Contoh `POST /auth/handoff`:
+
+``` json
+{ "module": "m3-partner" }
+```
+
+``` json
+{
+  "success": true,
+  "data": {
+    "code": "q3Jv0Xx4m9Tn2QeZ8uVb1LkR7wYc5HdA6sFgPiNoJtE",
+    "expires_in": 60,
+    "redirect_url": "https://m3.araya.id/sso/callback?code=q3Jv0Xx4m9Tn2QeZ8uVb1LkR7wYc5HdA6sFgPiNoJtE"
+  }
+}
+```
+
+Contoh `POST /auth/exchange` (tanpa header `Authorization`). `module`
+wajib berisi kode modul milik aplikasi pemanggil:
+
+``` json
+{ "code": "q3Jv0Xx4m9Tn2QeZ8uVb1LkR7wYc5HdA6sFgPiNoJtE", "module": "m3-partner" }
+```
+
+Respons 200 berbentuk sama dengan `POST /auth/login`
+(`access_token`, `token_type`, `expires_in`). Status akun, role, dan
+division diperiksa ulang saat penukaran. Semua penyebab kegagalan
+(kode salah, sudah dipakai, kedaluwarsa, untuk modul lain, akun
+nonaktif) dijawab 401 `INVALID_HANDOFF_CODE` dengan pesan yang sama,
+supaya penyerang tidak bisa membedakannya.
+
+**Yang harus dibuat tim modul lain:**
+
+1.  Halaman `GET /sso/callback` yang membaca `code`, langsung
+    menghapusnya dari address bar (`history.replaceState`), memanggil
+    `POST /auth/exchange`, menyimpan token, lalu masuk ke beranda.
+2.  Menjaga agar penukaran hanya berjalan sekali (React StrictMode
+    menjalankan `useEffect` dua kali di mode dev).
+3.  Memberi tahu Super Admin M1 alamat aplikasinya, untuk diisi sebagai
+    `app_url` modul di registry.
+4.  Mendaftarkan origin aplikasinya di `CORS_ALLOWED_ORIGINS` M1.
 
 ### Users
 
@@ -1055,6 +1151,16 @@ Super Admin menyetujui, kemudian memasang hak akses ke role lewat
 berikutnya karena sesi dibaca ulang dari database, tetapi klaim pada
 token yang sudah terbit baru berubah setelah login ulang.
 
+**Field `app_url` pada modul.** `POST` dan `PATCH /permission-registry/modules`
+menerima `app_url` (alamat aplikasi modul untuk pengalih modul), dan
+`GET /permission-registry/reference` menampilkannya di `modules[].app_url`.
+Aturannya: opsional, maksimal 255 karakter, URL lengkap tanpa query,
+fragmen, atau `user:pass@`, wajib `https` (`http` hanya untuk `localhost`
+dan `127.0.0.1`), dan garis miring di akhir dibuang. Pelanggaran dijawab
+422 pada `fields.app_url`. Pada `PATCH`, `app_url` yang tidak dikirim
+dianggap `null` (dikosongkan), sama seperti `admin_user_id`, jadi klien
+harus mengirim ulang nilai yang ada.
+
 ### Divisions
 
 Setiap route dijaga slug permission (Super Admin selalu lolos).
@@ -1222,6 +1328,17 @@ Daftar kosong tetap menggunakan HTTP 200.
                            403 `FORBIDDEN`                 Pengguna tidak
                                                            memiliki kewenangan.
 
+                           401 `INVALID_HANDOFF_CODE`      Kode serah-terima
+                                                           salah, terpakai,
+                                                           kedaluwarsa, untuk
+                                                           modul lain, atau
+                                                           akun nonaktif.
+
+                           403 `MODULE_NOT_ALLOWED`        Akun tidak berhak
+                                                           membuka modul itu,
+                                                           atau modul belum
+                                                           punya `app_url`.
+
                            404 `USER_NOT_FOUND` /          Akun atau role tidak
                                `NOT_FOUND`                 ditemukan.
 
@@ -1285,7 +1402,9 @@ Informasi yang disediakan oleh model audit:
 Aktivitas yang dicatat pada implementasi mencakup login berhasil/gagal,
 perubahan kata sandi, pembuatan dan perubahan akun, perubahan status
 akun, pembuatan role, penetapan permission role, pembuatan division,
-dan logout.
+penetapan permission division (`DIVISION_PERMISSIONS_UPDATED`),
+perubahan modul registry (termasuk `app_url`), pembuatan kode
+serah-terima modul (`SSO_HANDOFF`), dan logout.
 
 Untuk akun yang dibuat M3 lewat `X-Service-Key`, `user_id` kosong dan
 `actor_name` bernilai `M3 (service)`. Untuk pembuatan akun manual,
@@ -1396,21 +1515,25 @@ Bagian ini penting agar dokumentasi tidak dianggap menyatakan fitur yang
 belum ada.
 
 1.  **Pembaruan klaim:** perubahan role, division, atau permission tidak
-    mengubah token yang sudah diterbitkan. Klaim baru diperoleh pada
-    login berikutnya.
-2.  **Permission route:** permission role dimasukkan ke JWT, dan helper
-    `RequirePermission` tersedia. Namun pemasangan middleware permission
-    pada seluruh endpoint belum selesai.
-3.  **Permission division:** query izin efektif sudah menggabungkan
-    `division_permissions`, tetapi belum ada endpoint untuk mengisinya.
+    mengubah klaim token yang sudah diterbitkan. Endpoint M1 membaca
+    ulang dari database pada setiap request sehingga berlaku langsung,
+    tetapi modul lain yang hanya membaca klaim JWT baru melihatnya
+    setelah login ulang atau token kedaluwarsa.
+2.  **Permission route:** seluruh route M1 dijaga `RequirePermission`
+    dengan slug `iam.*`. Slug tersebut harus didaftarkan lewat registry
+    sebelum bisa dipasang ke role atau division.
+3.  **Permission division:** dapat diatur lewat
+    `GET` dan `PUT /divisions/{id}/permissions` dengan katalog yang sama
+    seperti role.
 4.  **Pembatasan division:** helper `RequireDivision` tersedia, tetapi
     belum dipasang pada seluruh route bisnis yang membutuhkan pembatasan
     division.
 5.  **Role:** endpoint yang tersedia hanya daftar, pembuatan, melihat
     permission role, dan mengganti permission role. Update/delete/status
     role belum tersedia.
-6.  **Division:** endpoint yang tersedia hanya daftar dan pembuatan
-    division. Update/delete/status division belum tersedia.
+6.  **Division:** endpoint yang tersedia adalah daftar, pembuatan, serta
+    melihat dan mengganti permission division. Update/delete/status
+    division belum tersedia.
 7.  **Integrasi M3:** pembuatan akun partner sudah tersedia lewat
     `POST /users` dengan `X-Service-Key`. Penerimaan event dan
     sinkronisasi status partner dari M3 belum tersedia pada router saat
@@ -1431,3 +1554,16 @@ belum ada.
     atau `iam.user.edit` ke role yang slug-nya dimiliki pelaku.
 12. **Data division dan unit usaha:** rencana sinkronisasi dari M2
     belum diimplementasikan. Division masih dikelola lewat tabel lokal.
+    Kendala: endpoint division M2 baru mengembalikan `id` dan `nama`
+    (belum ada kode) dan butuh service key.
+13. **Pengalih modul tanpa batas laju:** `POST /auth/exchange` terbuka
+    tanpa token. Kode 32 byte praktis tidak bisa ditebak, tetapi batas
+    laju belum ada karena penghitungnya harus disimpan di database
+    (deployment serverless) dan butuh tabel baru.
+14. **Sesi terpisah antar modul:** token hasil `exchange` adalah sesi
+    sendiri (`jti` berbeda). Logout di M1 tidak mencabut sesi di modul
+    lain, dan sebaliknya.
+15. **Super Admin di modul lain:** modul tujuan menentukan sendiri apakah
+    `is_super_admin: true` berarti boleh semua di modulnya. Token HS256
+    mewajibkan modul yang memverifikasi sendiri memegang secret yang
+    sama.
