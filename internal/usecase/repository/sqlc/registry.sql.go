@@ -149,17 +149,19 @@ func (q *Queries) CreateDomain(ctx context.Context, arg CreateDomainParams) (Per
 }
 
 const createModule = `-- name: CreateModule :exec
-INSERT INTO permission_modules (code, name)
-VALUES ($1::varchar(30), $2::varchar(100))
+INSERT INTO permission_modules (code, name, app_url)
+VALUES ($1::varchar(30), $2::varchar(100),
+        $3::varchar(255))
 `
 
 type CreateModuleParams struct {
-	Code string
-	Name string
+	Code   string
+	Name   string
+	AppUrl sql.NullString
 }
 
 func (q *Queries) CreateModule(ctx context.Context, arg CreateModuleParams) error {
-	_, err := q.db.ExecContext(ctx, createModule, arg.Code, arg.Name)
+	_, err := q.db.ExecContext(ctx, createModule, arg.Code, arg.Name, arg.AppUrl)
 	return err
 }
 
@@ -279,7 +281,7 @@ func (q *Queries) GetDomain(ctx context.Context, code string) (PermissionDomain,
 }
 
 const getModule = `-- name: GetModule :one
-SELECT code, name, created_at, updated_at FROM permission_modules WHERE code = $1::varchar(30)
+SELECT code, name, created_at, updated_at, app_url FROM permission_modules WHERE code = $1::varchar(30)
 `
 
 func (q *Queries) GetModule(ctx context.Context, code string) (PermissionModule, error) {
@@ -290,6 +292,7 @@ func (q *Queries) GetModule(ctx context.Context, code string) (PermissionModule,
 		&i.Name,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.AppUrl,
 	)
 	return i, err
 }
@@ -410,7 +413,7 @@ func (q *Queries) ListDomains(ctx context.Context) ([]ListDomainsRow, error) {
 }
 
 const listModules = `-- name: ListModules :many
-SELECT m.code, m.name, m.created_at,
+SELECT m.code, m.name, m.created_at, m.app_url,
   COALESCE((SELECT u.id FROM users u WHERE u.admin_module_code = m.code
             ORDER BY u.id LIMIT 1), 0)::int AS admin_user_id,
   COALESCE((SELECT u.name FROM users u WHERE u.admin_module_code = m.code
@@ -425,6 +428,7 @@ type ListModulesRow struct {
 	Code            string
 	Name            string
 	CreatedAt       time.Time
+	AppUrl          sql.NullString
 	AdminUserID     int32
 	AdminName       string
 	DomainCount     int32
@@ -444,6 +448,7 @@ func (q *Queries) ListModules(ctx context.Context) ([]ListModulesRow, error) {
 			&i.Code,
 			&i.Name,
 			&i.CreatedAt,
+			&i.AppUrl,
 			&i.AdminUserID,
 			&i.AdminName,
 			&i.DomainCount,
@@ -673,18 +678,22 @@ func (q *Queries) SetDomainStatus(ctx context.Context, arg SetDomainStatusParams
 	return err
 }
 
-const updateModuleName = `-- name: UpdateModuleName :exec
-UPDATE permission_modules SET name = $1::varchar(100), updated_at = NOW()
-WHERE code = $2::varchar(30)
+const updateModule = `-- name: UpdateModule :exec
+UPDATE permission_modules
+SET name = $1::varchar(100),
+    app_url = $2::varchar(255),
+    updated_at = NOW()
+WHERE code = $3::varchar(30)
 `
 
-type UpdateModuleNameParams struct {
-	Name string
-	Code string
+type UpdateModuleParams struct {
+	Name   string
+	AppUrl sql.NullString
+	Code   string
 }
 
-func (q *Queries) UpdateModuleName(ctx context.Context, arg UpdateModuleNameParams) error {
-	_, err := q.db.ExecContext(ctx, updateModuleName, arg.Name, arg.Code)
+func (q *Queries) UpdateModule(ctx context.Context, arg UpdateModuleParams) error {
+	_, err := q.db.ExecContext(ctx, updateModule, arg.Name, arg.AppUrl, arg.Code)
 	return err
 }
 

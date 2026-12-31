@@ -30,6 +30,7 @@ type Actor struct {
 type ModuleInput struct {
 	Code, Name  string
 	AdminUserID *int32
+	AppURL      *string
 	Actor       Actor
 }
 

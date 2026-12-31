@@ -43,6 +43,7 @@ func bindModule(c *gin.Context) (registry_usecase.ModuleInput, bool) {
 		return registry_usecase.ModuleInput{}, false
 	}
 	return registry_usecase.ModuleInput{
-		Code: req.Code, Name: req.Name, AdminUserID: req.AdminUserID, Actor: actor(c),
+		Code: req.Code, Name: req.Name, AdminUserID: req.AdminUserID,
+		AppURL: req.AppURL, Actor: actor(c),
 	}, true
 }
