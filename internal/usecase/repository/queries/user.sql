@@ -75,6 +75,7 @@ WHERE (sqlc.narg(partner_id)::int IS NULL OR u.partner_id = sqlc.narg(partner_id
 
 -- name: ListAccounts :many
 SELECT u.id, u.name, u.email, u.partner_id, u.unit_usaha_id, u.is_active, u.created_at,
+       u.is_super_admin,
        r.code AS role_code,
        d.code AS division_code
 FROM users u
@@ -190,6 +191,7 @@ SELECT
     u.unit_usaha_id,
     u.is_active,
     u.created_at,
+    u.is_super_admin,
     r.code AS role_code,
     d.code AS division_code
 FROM users u
@@ -231,7 +233,7 @@ updated AS (
     RETURNING
         u.id, u.name, u.email, u.partner_id,
         u.role_id, u.division_id, u.unit_usaha_id,
-        u.is_active, u.created_at
+        u.is_active, u.created_at, u.is_super_admin
 ),
 logged AS (
     INSERT INTO audit_logs (
@@ -278,6 +280,7 @@ SELECT
     updated.unit_usaha_id,
     updated.is_active,
     updated.created_at,
+    updated.is_super_admin,
     r.code AS role_code,
     d.code AS division_code
 FROM updated

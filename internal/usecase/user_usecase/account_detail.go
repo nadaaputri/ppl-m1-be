@@ -27,6 +27,6 @@ func toAccountDetail(r sqlc.GetAccountByIDRow) Account {
 		UnitUsahaID: utils.Int32Ptr(r.UnitUsahaID),
 		Role:        utils.StringPtr(r.RoleCode),
 		Division:    utils.StringPtr(r.DivisionCode),
-		IsActive:    r.IsActive, CreatedAt: r.CreatedAt,
+		IsActive:    r.IsActive, IsSuperAdmin: r.IsSuperAdmin, CreatedAt: r.CreatedAt,
 	}
 }

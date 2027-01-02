@@ -173,6 +173,7 @@ SELECT
     u.unit_usaha_id,
     u.is_active,
     u.created_at,
+    u.is_super_admin,
     r.code AS role_code,
     d.code AS division_code
 FROM users u
@@ -189,6 +190,7 @@ type GetAccountByIDRow struct {
 	UnitUsahaID  sql.NullInt32
 	IsActive     bool
 	CreatedAt    time.Time
+	IsSuperAdmin bool
 	RoleCode     sql.NullString
 	DivisionCode sql.NullString
 }
@@ -204,6 +206,7 @@ func (q *Queries) GetAccountByID(ctx context.Context, id int32) (GetAccountByIDR
 		&i.UnitUsahaID,
 		&i.IsActive,
 		&i.CreatedAt,
+		&i.IsSuperAdmin,
 		&i.RoleCode,
 		&i.DivisionCode,
 	)
@@ -279,6 +282,7 @@ func (q *Queries) GetGlobalRoleIDByCode(ctx context.Context, code string) (int32
 
 const listAccounts = `-- name: ListAccounts :many
 SELECT u.id, u.name, u.email, u.partner_id, u.unit_usaha_id, u.is_active, u.created_at,
+       u.is_super_admin,
        r.code AS role_code,
        d.code AS division_code
 FROM users u
@@ -323,6 +327,7 @@ type ListAccountsRow struct {
 	UnitUsahaID  sql.NullInt32
 	IsActive     bool
 	CreatedAt    time.Time
+	IsSuperAdmin bool
 	RoleCode     sql.NullString
 	DivisionCode sql.NullString
 }
@@ -354,6 +359,7 @@ func (q *Queries) ListAccounts(ctx context.Context, arg ListAccountsParams) ([]L
 			&i.UnitUsahaID,
 			&i.IsActive,
 			&i.CreatedAt,
+			&i.IsSuperAdmin,
 			&i.RoleCode,
 			&i.DivisionCode,
 		); err != nil {
@@ -502,7 +508,7 @@ updated AS (
     RETURNING
         u.id, u.name, u.email, u.partner_id,
         u.role_id, u.division_id, u.unit_usaha_id,
-        u.is_active, u.created_at
+        u.is_active, u.created_at, u.is_super_admin
 ),
 logged AS (
     INSERT INTO audit_logs (
@@ -549,6 +555,7 @@ SELECT
     updated.unit_usaha_id,
     updated.is_active,
     updated.created_at,
+    updated.is_super_admin,
     r.code AS role_code,
     d.code AS division_code
 FROM updated
@@ -575,6 +582,7 @@ type UpdateAccountRow struct {
 	UnitUsahaID  sql.NullInt32
 	IsActive     bool
 	CreatedAt    time.Time
+	IsSuperAdmin bool
 	RoleCode     sql.NullString
 	DivisionCode sql.NullString
 }
@@ -598,6 +606,7 @@ func (q *Queries) UpdateAccount(ctx context.Context, arg UpdateAccountParams) (U
 		&i.UnitUsahaID,
 		&i.IsActive,
 		&i.CreatedAt,
+		&i.IsSuperAdmin,
 		&i.RoleCode,
 		&i.DivisionCode,
 	)

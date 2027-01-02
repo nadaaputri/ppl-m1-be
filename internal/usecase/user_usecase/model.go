@@ -57,6 +57,7 @@ type Account struct {
 	UnitUsahaID *int32
 	IsActive    bool
 	CreatedAt   time.Time
+	IsSuperAdmin bool
 }
 
 type AccountListInput struct {

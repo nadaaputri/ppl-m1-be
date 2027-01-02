@@ -54,6 +54,6 @@ func toListedAccount(r sqlc.ListAccountsRow) Account {
 		ID: r.ID, Name: r.Name, Email: r.Email,
 		Role: utils.StringPtr(r.RoleCode), Division: utils.StringPtr(r.DivisionCode),
 		PartnerID: utils.Int32Ptr(r.PartnerID), UnitUsahaID: utils.Int32Ptr(r.UnitUsahaID),
-		IsActive: r.IsActive, CreatedAt: r.CreatedAt,
+		IsActive: r.IsActive, IsSuperAdmin: r.IsSuperAdmin, CreatedAt: r.CreatedAt,
 	}
 }

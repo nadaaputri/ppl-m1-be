@@ -14,15 +14,6 @@ type optionalText struct {
 	Value *string
 }
 
-func (o *optionalText) UnmarshalJSON(b []byte) error {
-	o.Set = true
-	if string(b) == "null" {
-		return nil
-	}
-	o.Value = new(string)
-	return json.Unmarshal(b, o.Value)
-}
-
 type createUserRequest struct {
 	PartnerID   *int32 `json:"partner_id"`
 	Name        string `json:"name" binding:"required,max=150"`
@@ -49,6 +40,7 @@ type userResponse struct {
 	UnitUsahaID *int32    `json:"unit_usaha_id"`
 	IsActive    bool      `json:"is_active"`
 	CreatedAt   time.Time `json:"created_at"`
+	IsSuperAdmin bool `json:"is_super_admin"`
 }
 
 type statusRequest struct {
@@ -58,6 +50,15 @@ type statusRequest struct {
 type statusResponse struct {
 	ID       int32 `json:"id"`
 	IsActive bool  `json:"is_active"`
+}
+
+func (o *optionalText) UnmarshalJSON(b []byte) error {
+	o.Set = true
+	if string(b) == "null" {
+		return nil
+	}
+	o.Value = new(string)
+	return json.Unmarshal(b, o.Value)
 }
 
 func accountFieldErrors(req createUserRequest) map[string]string {
@@ -99,7 +100,7 @@ func toUserResponse(a user_usecase.Account) userResponse {
 	return userResponse{
 		ID: a.ID, Name: a.Name, Email: a.Email, Role: a.Role, Division: a.Division,
 		PartnerID: a.PartnerID, UnitUsahaID: a.UnitUsahaID, IsActive: a.IsActive,
-		CreatedAt: a.CreatedAt.In(utils.WIB),
+		IsSuperAdmin: a.IsSuperAdmin, CreatedAt: a.CreatedAt.In(utils.WIB),
 	}
 }
 
