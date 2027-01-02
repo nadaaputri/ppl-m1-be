@@ -75,6 +75,7 @@ model User {
   createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt       DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
   deactivatedAt   DateTime? @map("deactivated_at") @db.Timestamptz(3)
+  passwordResetAt DateTime? @map("password_reset_at") @db.Timestamptz(3)
 
   role         Role?     @relation(fields: [roleId], references: [id], onDelete: Restrict)
   division     Division? @relation(fields: [divisionId], references: [id], onDelete: Restrict)
@@ -244,4 +245,13 @@ model SsoHandoffCode {
 
   @@index([expiresAt])
   @@map("sso_handoff_codes")
+}
+
+model RateLimit {
+  key       String   @id @db.VarChar(64)
+  hits      Int
+  expiresAt DateTime @map("expires_at") @db.Timestamptz(3)
+
+  @@index([expiresAt])
+  @@map("rate_limits")
 }
