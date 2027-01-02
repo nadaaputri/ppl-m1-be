@@ -28,6 +28,8 @@ const (
 	CodeDatabaseUnavailable   = "DATABASE_UNAVAILABLE"
 	CodeModuleNotAllowed      = "MODULE_NOT_ALLOWED"
 	CodeInvalidHandoffCode    = "INVALID_HANDOFF_CODE"
+	CodeRoleInUse    = "ROLE_IN_USE"
+	CodeRoleReserved = "ROLE_RESERVED"
 )
 
 func Success(c *gin.Context, status int, data any) {

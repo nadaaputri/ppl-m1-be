@@ -160,3 +160,66 @@ CROSS JOIN old_permissions
 LEFT JOIN assigned ON TRUE
 LEFT JOIN users actor ON actor.id = sqlc.arg(actor_id)::int
 GROUP BY target_role.id, old_permissions.codes, actor.name, actor.email;
+
+-- name: CountActiveRoleUsers :one
+SELECT COUNT(*) FROM users
+WHERE role_id = sqlc.arg(role_id)::int AND is_active;
+
+-- name: UpdateRole :one
+WITH target AS (
+    SELECT * FROM roles WHERE roles.id = sqlc.arg(id)::int FOR UPDATE
+),
+updated AS (
+    UPDATE roles r
+    SET name = COALESCE(sqlc.narg(name)::varchar(100), target.name),
+        description = CASE WHEN sqlc.arg(set_description)::bool
+            THEN sqlc.narg(description)::text ELSE target.description END,
+        updated_at = NOW()
+    FROM target WHERE r.id = target.id
+    RETURNING r.*
+),
+logged AS (
+    INSERT INTO audit_logs (user_id, action, resource, resource_id,
+        old_value, new_value, ip_address, actor_name, actor_email)
+    SELECT sqlc.arg(actor_id)::int, 'ROLE_UPDATED', 'roles', target.id,
+        jsonb_build_object('name', target.name, 'description', target.description),
+        jsonb_build_object('name', updated.name, 'description', updated.description),
+        sqlc.narg(ip_address)::varchar(45), actor.name, actor.email
+    FROM target
+    JOIN updated ON updated.id = target.id
+    LEFT JOIN users actor ON actor.id = sqlc.arg(actor_id)::int
+    RETURNING id
+)
+SELECT updated.* FROM updated
+CROSS JOIN (SELECT COUNT(*) FROM logged) AS audit_saved;
+
+-- name: SetRoleStatus :one
+WITH target AS (
+    SELECT * FROM roles WHERE roles.id = sqlc.arg(id)::int FOR UPDATE
+),
+updated AS (
+    UPDATE roles r
+    SET is_active = sqlc.arg(is_active)::bool, updated_at = NOW()
+    FROM target
+    WHERE r.id = target.id
+      AND r.is_active <> sqlc.arg(is_active)::bool
+      AND (sqlc.arg(is_active)::bool OR NOT EXISTS (
+          SELECT 1 FROM users u WHERE u.role_id = r.id AND u.is_active))
+    RETURNING r.*
+),
+logged AS (
+    INSERT INTO audit_logs (user_id, action, resource, resource_id,
+        old_value, new_value, ip_address, actor_name, actor_email)
+    SELECT sqlc.arg(actor_id)::int,
+        CASE WHEN updated.is_active THEN 'ROLE_ACTIVATED' ELSE 'ROLE_DEACTIVATED' END,
+        'roles', target.id,
+        jsonb_build_object('is_active', target.is_active),
+        jsonb_build_object('is_active', updated.is_active),
+        sqlc.narg(ip_address)::varchar(45), actor.name, actor.email
+    FROM target
+    JOIN updated ON updated.id = target.id
+    LEFT JOIN users actor ON actor.id = sqlc.arg(actor_id)::int
+    RETURNING id
+)
+SELECT updated.* FROM updated
+CROSS JOIN (SELECT COUNT(*) FROM logged) AS audit_saved;

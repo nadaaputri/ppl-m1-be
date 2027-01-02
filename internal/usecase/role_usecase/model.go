@@ -30,6 +30,9 @@ type roleStore interface {
 	GetGlobalRoleByID(context.Context, int32) (sqlc.Role, error)
 	GetRolePermissionCodes(context.Context, int32) ([]string, error)
 	SetRolePermissions(context.Context, sqlc.SetRolePermissionsParams) error
+	CountActiveRoleUsers(context.Context, int32) (int64, error)
+	UpdateRole(context.Context, sqlc.UpdateRoleParams) (sqlc.UpdateRoleRow, error)
+	SetRoleStatus(context.Context, sqlc.SetRoleStatusParams) (sqlc.SetRoleStatusRow, error)
 }
 
 type Role struct {

@@ -11,6 +11,18 @@ import (
 	"time"
 )
 
+const countActiveRoleUsers = `-- name: CountActiveRoleUsers :one
+SELECT COUNT(*) FROM users
+WHERE role_id = $1::int AND is_active
+`
+
+func (q *Queries) CountActiveRoleUsers(ctx context.Context, roleID int32) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countActiveRoleUsers, roleID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const countPermissions = `-- name: CountPermissions :one
 SELECT COUNT(*) FROM permissions WHERE status = 'approved'
 `
@@ -375,4 +387,143 @@ func (q *Queries) SetRolePermissions(ctx context.Context, arg SetRolePermissions
 		arg.PermissionCodes,
 	)
 	return err
+}
+
+const setRoleStatus = `-- name: SetRoleStatus :one
+WITH target AS (
+    SELECT name, id, code, description, is_active, created_at, updated_at FROM roles WHERE roles.id = $1::int FOR UPDATE
+),
+updated AS (
+    UPDATE roles r
+    SET is_active = $2::bool, updated_at = NOW()
+    FROM target
+    WHERE r.id = target.id
+      AND r.is_active <> $2::bool
+      AND ($2::bool OR NOT EXISTS (
+          SELECT 1 FROM users u WHERE u.role_id = r.id AND u.is_active))
+    RETURNING r.name, r.id, r.code, r.description, r.is_active, r.created_at, r.updated_at
+),
+logged AS (
+    INSERT INTO audit_logs (user_id, action, resource, resource_id,
+        old_value, new_value, ip_address, actor_name, actor_email)
+    SELECT $3::int,
+        CASE WHEN updated.is_active THEN 'ROLE_ACTIVATED' ELSE 'ROLE_DEACTIVATED' END,
+        'roles', target.id,
+        jsonb_build_object('is_active', target.is_active),
+        jsonb_build_object('is_active', updated.is_active),
+        $4::varchar(45), actor.name, actor.email
+    FROM target
+    JOIN updated ON updated.id = target.id
+    LEFT JOIN users actor ON actor.id = $3::int
+    RETURNING id
+)
+SELECT updated.name, updated.id, updated.code, updated.description, updated.is_active, updated.created_at, updated.updated_at FROM updated
+CROSS JOIN (SELECT COUNT(*) FROM logged) AS audit_saved
+`
+
+type SetRoleStatusParams struct {
+	ID        int32
+	IsActive  bool
+	ActorID   int32
+	IpAddress sql.NullString
+}
+
+type SetRoleStatusRow struct {
+	Name        string
+	ID          int32
+	Code        string
+	Description sql.NullString
+	IsActive    bool
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+}
+
+func (q *Queries) SetRoleStatus(ctx context.Context, arg SetRoleStatusParams) (SetRoleStatusRow, error) {
+	row := q.db.QueryRowContext(ctx, setRoleStatus,
+		arg.ID,
+		arg.IsActive,
+		arg.ActorID,
+		arg.IpAddress,
+	)
+	var i SetRoleStatusRow
+	err := row.Scan(
+		&i.Name,
+		&i.ID,
+		&i.Code,
+		&i.Description,
+		&i.IsActive,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const updateRole = `-- name: UpdateRole :one
+WITH target AS (
+    SELECT name, id, code, description, is_active, created_at, updated_at FROM roles WHERE roles.id = $1::int FOR UPDATE
+),
+updated AS (
+    UPDATE roles r
+    SET name = COALESCE($2::varchar(100), target.name),
+        description = CASE WHEN $3::bool
+            THEN $4::text ELSE target.description END,
+        updated_at = NOW()
+    FROM target WHERE r.id = target.id
+    RETURNING r.name, r.id, r.code, r.description, r.is_active, r.created_at, r.updated_at
+),
+logged AS (
+    INSERT INTO audit_logs (user_id, action, resource, resource_id,
+        old_value, new_value, ip_address, actor_name, actor_email)
+    SELECT $5::int, 'ROLE_UPDATED', 'roles', target.id,
+        jsonb_build_object('name', target.name, 'description', target.description),
+        jsonb_build_object('name', updated.name, 'description', updated.description),
+        $6::varchar(45), actor.name, actor.email
+    FROM target
+    JOIN updated ON updated.id = target.id
+    LEFT JOIN users actor ON actor.id = $5::int
+    RETURNING id
+)
+SELECT updated.name, updated.id, updated.code, updated.description, updated.is_active, updated.created_at, updated.updated_at FROM updated
+CROSS JOIN (SELECT COUNT(*) FROM logged) AS audit_saved
+`
+
+type UpdateRoleParams struct {
+	ID             int32
+	Name           sql.NullString
+	SetDescription bool
+	Description    sql.NullString
+	ActorID        int32
+	IpAddress      sql.NullString
+}
+
+type UpdateRoleRow struct {
+	Name        string
+	ID          int32
+	Code        string
+	Description sql.NullString
+	IsActive    bool
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+}
+
+func (q *Queries) UpdateRole(ctx context.Context, arg UpdateRoleParams) (UpdateRoleRow, error) {
+	row := q.db.QueryRowContext(ctx, updateRole,
+		arg.ID,
+		arg.Name,
+		arg.SetDescription,
+		arg.Description,
+		arg.ActorID,
+		arg.IpAddress,
+	)
+	var i UpdateRoleRow
+	err := row.Scan(
+		&i.Name,
+		&i.ID,
+		&i.Code,
+		&i.Description,
+		&i.IsActive,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
 }
