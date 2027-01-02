@@ -14,17 +14,38 @@ import (
 const countAuditLogs = `-- name: CountAuditLogs :one
 SELECT COUNT(*)
 FROM audit_logs
-WHERE $1::bool
-   OR partner_id = $2::int
+WHERE ($1::bool OR partner_id = $2::int)
+  AND ($3::text IS NULL
+       OR actor_name ILIKE '%' || $3::text || '%'
+       OR actor_email ILIKE '%' || $3::text || '%')
+  AND ($4::text IS NULL OR action = $4::text)
+  AND ($5::text IS NULL OR resource = $5::text)
+  AND ($6::timestamptz IS NULL
+       OR created_at >= $6::timestamptz)
+  AND ($7::timestamptz IS NULL
+       OR created_at < $7::timestamptz)
 `
 
 type CountAuditLogsParams struct {
-	IncludeAll bool
-	PartnerID  sql.NullInt32
+	IncludeAll    bool
+	PartnerID     sql.NullInt32
+	Search        sql.NullString
+	Action        sql.NullString
+	Resource      sql.NullString
+	DateFrom      sql.NullTime
+	CreatedBefore sql.NullTime
 }
 
 func (q *Queries) CountAuditLogs(ctx context.Context, arg CountAuditLogsParams) (int64, error) {
-	row := q.db.QueryRowContext(ctx, countAuditLogs, arg.IncludeAll, arg.PartnerID)
+	row := q.db.QueryRowContext(ctx, countAuditLogs,
+		arg.IncludeAll,
+		arg.PartnerID,
+		arg.Search,
+		arg.Action,
+		arg.Resource,
+		arg.DateFrom,
+		arg.CreatedBefore,
+	)
 	var count int64
 	err := row.Scan(&count)
 	return count, err
@@ -79,35 +100,36 @@ func (q *Queries) CreateAuditLog(ctx context.Context, arg CreateAuditLogParams) 
 }
 
 const listAuditLogs = `-- name: ListAuditLogs :many
-SELECT
-    id,
-    partner_id,
-    user_id,
-    action,
-    resource,
-    resource_id,
-
-    -- NULL dari database diubah menjadi JSON null.
+SELECT id, partner_id, user_id, action, resource, resource_id,
     COALESCE(old_value::text, 'null') AS old_value,
     COALESCE(new_value::text, 'null') AS new_value,
-
-    ip_address,
-    actor_name,
-    actor_email,
-    created_at
+    ip_address, actor_name, actor_email, created_at
 FROM audit_logs
-WHERE $1::bool
-   OR partner_id = $2::int
+WHERE ($1::bool OR partner_id = $2::int)
+  AND ($3::text IS NULL
+       OR actor_name ILIKE '%' || $3::text || '%'
+       OR actor_email ILIKE '%' || $3::text || '%')
+  AND ($4::text IS NULL OR action = $4::text)
+  AND ($5::text IS NULL OR resource = $5::text)
+  AND ($6::timestamptz IS NULL
+       OR created_at >= $6::timestamptz)
+  AND ($7::timestamptz IS NULL
+       OR created_at < $7::timestamptz)
 ORDER BY created_at DESC, id DESC
-LIMIT $4::int
-OFFSET $3::int
+LIMIT $9::int
+OFFSET $8::int
 `
 
 type ListAuditLogsParams struct {
-	IncludeAll bool
-	PartnerID  sql.NullInt32
-	PageOffset int32
-	PageLimit  int32
+	IncludeAll    bool
+	PartnerID     sql.NullInt32
+	Search        sql.NullString
+	Action        sql.NullString
+	Resource      sql.NullString
+	DateFrom      sql.NullTime
+	CreatedBefore sql.NullTime
+	PageOffset    int32
+	PageLimit     int32
 }
 
 type ListAuditLogsRow struct {
@@ -129,6 +151,11 @@ func (q *Queries) ListAuditLogs(ctx context.Context, arg ListAuditLogsParams) ([
 	rows, err := q.db.QueryContext(ctx, listAuditLogs,
 		arg.IncludeAll,
 		arg.PartnerID,
+		arg.Search,
+		arg.Action,
+		arg.Resource,
+		arg.DateFrom,
+		arg.CreatedBefore,
 		arg.PageOffset,
 		arg.PageLimit,
 	)

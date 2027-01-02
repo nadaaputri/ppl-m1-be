@@ -13,6 +13,7 @@ type ListInput struct {
 	PartnerID *int32
 	Page      int
 	PerPage   int
+	Filter    Filter
 }
 
 type Entry struct {
@@ -36,18 +37,12 @@ type ListResult struct {
 }
 
 func (u *Usecase) List(ctx context.Context, in ListInput) (ListResult, error) {
-	includeAll := in.PartnerID == nil
-	partnerID := utils.NullInt32(in.PartnerID)
-	total, err := u.store.CountAuditLogs(ctx, sqlc.CountAuditLogsParams{
-		IncludeAll: includeAll, PartnerID: partnerID,
-	})
+	params := listParams(in)
+	total, err := u.store.CountAuditLogs(ctx, countParams(params))
 	if err != nil {
 		return ListResult{}, err
 	}
-	rows, err := u.store.ListAuditLogs(ctx, sqlc.ListAuditLogsParams{
-		IncludeAll: includeAll, PartnerID: partnerID,
-		PageLimit: int32(in.PerPage), PageOffset: int32((in.Page - 1) * in.PerPage),
-	})
+	rows, err := u.store.ListAuditLogs(ctx, params)
 	if err != nil {
 		return ListResult{}, err
 	}

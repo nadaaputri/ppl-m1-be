@@ -34,8 +34,12 @@ func (h *Handler) list(c *gin.Context, partnerID *int32) {
 	if !ok {
 		return
 	}
+	filter, ok := parseFilter(c)
+	if !ok {
+		return
+	}
 	result, err := h.uc.List(c.Request.Context(), audit_usecase.ListInput{
-		PartnerID: partnerID, Page: page, PerPage: perPage,
+		PartnerID: partnerID, Page: page, PerPage: perPage, Filter: filter,
 	})
 	if err != nil {
 		slog.Error("gagal mengambil audit log", "error", err)
