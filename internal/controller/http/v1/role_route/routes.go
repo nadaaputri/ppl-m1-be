@@ -20,4 +20,5 @@ func Mount(rg *gin.RouterGroup, uc *role_usecase.Usecase, tokens *utils.TokenMak
 	rg.GET("/permissions", authn, middleware.RequirePermission("iam.permission.view"), h.ListPermissions)
 	roles.PATCH("/:id", middleware.RequirePermission("iam.role.edit"), h.Update)
 	roles.PATCH("/:id/status", middleware.RequirePermission("iam.role.deactivate"), h.SetStatus)
+	roles.GET("/:id", view, h.Get)
 }
